@@ -1,6 +1,6 @@
 # NEXT_STEPS.md
 
-Reviewed at: v0.5.288. 1286 tests pass across 77 suites. `npx tsc --noEmit` and
+Reviewed at: v0.5.290. 1292 tests pass across 77 suites. `npx tsc --noEmit` and
 `npx tsc --noEmit --noUnusedLocals` are both clean.
 
 This file lists only **open** work. At v0.5.240 it was cut from a 72 KB session log, which
@@ -128,8 +128,14 @@ on an item, because this file has lagged behind the code before.
 ### Caveats for future callers
 
 - To test a second tab focus, use the `mockFocus.callback` seam in `index.test.tsx` and
-  `settings.test.tsx` (v0.5.288). `foods`, `progress` and `log` tests still mock
-  `useFocusEffect` as a run-once effect; copy the seam there if a test needs a refocus.
+  `settings.test.tsx` (v0.5.288) and `log.test.tsx` (v0.5.289). `foods` and `progress`
+  tests still mock `useFocusEffect` as a run-once effect; copy the seam there if a test needs a refocus.
+
+- The load-failure rule (v0.5.282: a failed read must not render an empty or not-found
+  state, nor keep another child's/family's data) now covers the dashboard, Foods,
+  Progress, Log, Settings, food detail and Edit Child (v0.5.289–v0.5.290). A new screen
+  that reads must follow it. Not audited for it: `app/(tabs)/_layout.tsx`'s selection
+  repair read, which only logs on failure, and the onboarding/join lookups, which alert.
 
 - Compare user-typed names with `normalizeNameKey` (`src/lib/utils.ts`), never a bare
   `trim().toLowerCase()`, and never through `deriveLocalEmailPart`, which collapses every
