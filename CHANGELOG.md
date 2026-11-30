@@ -5,6 +5,20 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.289 — Fix: the Log tab showed the wrong state when its load failed, the
+  v0.5.282 rule applied to the app's primary write path. (1) A first-load failure left
+  the food row empty under "No foods yet — tap to add your first one", inviting a parent
+  to re-add a library that only could not be read. (2) After a family switch while the
+  tab was mounted, a failed load kept the previous family's food chips, so Save could log
+  another family's food. The screen now records whose children and foods it shows
+  (`loadedFamilyId`) and, with none of this family's, replaces the form with "Couldn't
+  Load" and Try Again — Save is not on screen. A failed same-family refresh keeps the
+  form. The log test now keeps the latest focus callback (`mockFocus.callback`, the
+  v0.5.288 seam) to drive that refresh. +4 tests in `log.test.tsx`. Mutation-checked:
+  never setting the failed flag fails 3; hiding on every failure, never recording the
+  loaded family, and a no-op Try Again each fail 1. Dropping `setLoadFailed(false)` on
+  success is not caught: a successful load also records the family, which hides the
+  error by itself.
 - v0.5.288 — Test: the same-identity failed-refresh paths on the dashboard and Settings
   are now covered (NEXT_STEPS C14, C16). Both suites mocked `useFocusEffect` as a plain
   effect that ran once, so there was no second load for the same child/family to fail.

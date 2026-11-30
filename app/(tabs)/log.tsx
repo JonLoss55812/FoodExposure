@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { eq, asc } from 'drizzle-orm';
 import { db } from '@/src/db/client';
 import * as schema from '@/src/db/schema';
-import { ChildSelector, StageIndicator, RatingPicker, Button } from '@/src/components';
+import { ChildSelector, StageIndicator, RatingPicker, Button, EmptyState } from '@/src/components';
 import { useChildStore } from '@/src/stores/child-store';
 import { useAuthStore } from '@/src/stores/auth-store';
 import { exposureSchema, type ExposureFormData } from '@/src/lib/validation';
@@ -31,6 +31,13 @@ export default function LogExposureScreen() {
   const [foodsList, setFoodsList] = useState<(typeof schema.foods.$inferSelect)[]>([]);
   const [showDetails, setShowDetails] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Whose children and foods are on screen (`undefined` until a load
+  // succeeds) and whether the last load failed — the v0.5.282 rule. With
+  // nothing of this family's loaded, the empty food row would say "No foods
+  // yet", and after a family switch the old chips could log another family's
+  // food, so the form is replaced by an error instead.
+  const [loadedFamilyId, setLoadedFamilyId] = useState<string | undefined>(undefined);
+  const [loadFailed, setLoadFailed] = useState(false);
   // Synchronous re-entry guard: a double-tap on Save would otherwise insert
   // the same exposure twice, double-counting it toward the acceptance
   // threshold that is the app's core clinical metric.
@@ -84,7 +91,10 @@ export default function LogExposureScreen() {
       // deleted elsewhere). The form outlives the list, so repair the
       // selection here rather than letting Save insert an orphan exposure.
       setValue('foodId', resolveSelectedFoodId(allFoods, getValues('foodId')));
+      setLoadedFamilyId(familyId);
+      setLoadFailed(false);
     } catch (err) {
+      setLoadFailed(true);
       console.error('Failed to load log data:', err);
       Alert.alert('Error', 'Failed to load data. Please try again.');
     }
@@ -139,13 +149,35 @@ export default function LogExposureScreen() {
     }
   };
 
+  const header = (
+    <View style={styles.header}>
+      <Text style={styles.title}>Log Exposure</Text>
+      <Text style={styles.subtitle}>Record a food interaction</Text>
+    </View>
+  );
+
+  // A failed refresh for the same family keeps its (still correct) form.
+  if (loadFailed && loadedFamilyId !== familyId) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content}>
+          {header}
+          <EmptyState
+            icon="⚠️"
+            title="Couldn't Load"
+            description="Your children and foods could not be read. Please try again."
+            actionLabel="Try Again"
+            onAction={loadData}
+          />
+        </ScrollView>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.container}>
     <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <View style={styles.header}>
-        <Text style={styles.title}>Log Exposure</Text>
-        <Text style={styles.subtitle}>Record a food interaction</Text>
-      </View>
+      {header}
 
       {/* Step 1: Select Child */}
       <View style={styles.section}>

@@ -24,11 +24,14 @@ import { SafeArea } from '@/src/test-utils/screen-helpers';
 const mockRouter = { replace: jest.fn(), back: jest.fn(), push: jest.fn() };
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
+  // The latest callback is kept so a test can stand in for a second focus.
   useFocusEffect: (cb: () => void) => {
     const { useEffect } = jest.requireActual('react');
+    mockFocus.callback = cb;
     useEffect(cb, [cb]);
   },
 }));
+const mockFocus: { callback: (() => void) | null } = { callback: null };
 
 let mockDb: MockDb;
 jest.mock('@/src/db/client', () => ({
@@ -372,6 +375,71 @@ describe('LogExposureScreen', () => {
     await waitFor(() => expect(alertSpy).toHaveBeenCalled());
     expect(alertSpy.mock.calls[0][0]).toBe('Error');
     expect(screen.queryByLabelText('Select Apple')).toBeNull();
+  });
+
+  // The v0.5.282 rule: with nothing of this family's on screen, a failed load
+  // must say so. An empty food row reads "No foods yet — tap to add your first
+  // one", which invites re-adding a library that only could not be read; after
+  // a family switch the old chips would let Save log another family's food.
+  describe('load failures', () => {
+    it('says the load failed, not "No foods yet", when the first load fails', async () => {
+      mockDb.failReads();
+      renderScreen();
+
+      await waitFor(() => expect(screen.getByText("Couldn't Load")).toBeTruthy());
+      expect(screen.queryByText(/No foods yet/)).toBeNull();
+      expect(screen.queryByLabelText('Save Exposure')).toBeNull();
+    });
+
+    it('retries the load from the failed state', async () => {
+      mockDb.failReads();
+      renderScreen();
+      await waitFor(() => expect(screen.getByText("Couldn't Load")).toBeTruthy());
+
+      // The client mock reads through a getter, so a fresh db is a recovered one.
+      mockDb = createMockDb();
+      queueLoad([EMMA], [APPLE]);
+      fireEvent.click(screen.getByLabelText('Try Again'));
+
+      await waitFor(() => expect(screen.getByLabelText('Select Apple')).toBeTruthy());
+      expect(screen.queryByText("Couldn't Load")).toBeNull();
+    });
+
+    it("hides the previous family's foods when the new family's load fails", async () => {
+      queueLoad([EMMA], [APPLE]);
+      renderScreen();
+      await waitFor(() => expect(screen.getByLabelText('Select Apple')).toBeTruthy());
+
+      mockDb.failReads();
+      act(() => {
+        useAuthStore.getState().login({
+          userId: 'user-2',
+          familyId: 'fam-2',
+          email: 'bo@tonguetutor.app',
+          displayName: 'Bo',
+        });
+      });
+
+      await waitFor(() => expect(screen.getByText("Couldn't Load")).toBeTruthy());
+      expect(screen.queryByLabelText('Select Apple')).toBeNull();
+      expect(screen.queryByLabelText('Save Exposure')).toBeNull();
+    });
+
+    it('keeps the form when a refresh for the same family fails', async () => {
+      queueLoad([EMMA], [APPLE]);
+      renderScreen();
+      await waitFor(() => expect(screen.getByLabelText('Select Apple')).toBeTruthy());
+
+      mockDb.failReads();
+      await act(async () => {
+        mockFocus.callback?.();
+      });
+
+      await waitFor(() => expect(alertSpy).toHaveBeenCalled());
+      expect(screen.getByLabelText('Select Apple')).toBeTruthy();
+      expect(screen.getByLabelText('Save Exposure')).toBeTruthy();
+      expect(screen.queryByText("Couldn't Load")).toBeNull();
+    });
   });
 
   it('alerts and does not clear the form when the insert fails', async () => {
