@@ -5,6 +5,16 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.290 — Fix: Edit Child (`app/child/[id].tsx`) rendered "Child Not Found — This
+  child may have been removed from your family" when its read failed, the false message
+  v0.5.285 removed from food detail. It sends a parent to Settings looking for a child who
+  is still there. A failed read now renders "Couldn't Load Child" with Try Again, which
+  re-runs the load by bumping an `attempt` counter in the effect's deps. A successful load
+  clears the failed flag, so a later load (a new `id` or `familyId`) recovers too. A
+  genuine not-found (an id outside this family) is unchanged. +2 tests in
+  `app/child/__tests__/id.test.tsx`. Mutation-checked: never setting the flag fails 2;
+  never clearing it on success, a Try Again that does not bump `attempt`, and dropping
+  `attempt` from the deps each fail 1.
 - v0.5.289 — Fix: the Log tab showed the wrong state when its load failed, the
   v0.5.282 rule applied to the app's primary write path. (1) A first-load failure left
   the food row empty under "No foods yet — tap to add your first one", inviting a parent

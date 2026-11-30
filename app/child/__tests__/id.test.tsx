@@ -182,6 +182,36 @@ describe('ChildDetailScreen', () => {
     expect(alertSpy).toHaveBeenCalledWith('Error', expect.stringContaining('Failed to load child'));
   });
 
+  // A failed read is not a missing child: "may have been removed" would send a
+  // parent to Settings to look for a child who is still there (v0.5.285's
+  // food-detail rule).
+  it('says the load failed, not "Child Not Found", when the read fails', async () => {
+    mockDb.failReads();
+    await act(async () => {
+      render(<ChildDetailScreen />);
+    });
+    expect(screen.getByText("Couldn't Load Child")).toBeTruthy();
+    expect(screen.queryByText('Child Not Found')).toBeNull();
+    expect(screen.queryByLabelText('Save Changes')).toBeNull();
+  });
+
+  it('retries the read from the failed state', async () => {
+    mockDb.failReads();
+    await act(async () => {
+      render(<ChildDetailScreen />);
+    });
+
+    // The client mock reads through a getter, so a fresh db is a recovered one.
+    mockDb = createMockDb();
+    mockDb.queueSelect([NOAH]);
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText('Try Again'));
+    });
+
+    await waitFor(() => expect(valueOf("Child's name")).toBe('Noah'));
+    expect(screen.queryByText("Couldn't Load Child")).toBeNull();
+  });
+
   it('alerts on a failed save, stays on the screen, and stays retryable', async () => {
     await renderWith([NOAH]);
     mockDb.failNextWrite();

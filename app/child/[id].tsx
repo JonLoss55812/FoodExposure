@@ -29,6 +29,10 @@ export default function ChildDetailScreen() {
 
   const [child, setChild] = useState<ChildFormRecord | null>(null);
   const [loading, setLoading] = useState(true);
+  // A failed read is not a missing child, so it gets its own state, and Try
+  // Again re-runs the load by bumping `attempt` (v0.5.285's food-detail rule).
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -50,8 +54,12 @@ export default function ChildDetailScreen() {
           })
           .from(schema.children)
           .where(and(eq(schema.children.id, id), eq(schema.children.familyId, familyId)));
-        if (!cancelled) setChild(rows[0] ?? null);
+        if (!cancelled) {
+          setChild(rows[0] ?? null);
+          setLoadFailed(false);
+        }
       } catch (err) {
+        if (!cancelled) setLoadFailed(true);
         console.error('Failed to load child:', err);
         Alert.alert('Error', 'Failed to load child details. Please try again.');
       } finally {
@@ -61,12 +69,31 @@ export default function ChildDetailScreen() {
     return () => {
       cancelled = true;
     };
-  }, [id, familyId]);
+  }, [id, familyId, attempt]);
+
+  const retryLoad = () => {
+    setLoading(true);
+    setAttempt((n) => n + 1);
+  };
 
   if (loading) {
     return (
       <View style={styles.centered}>
         <ActivityIndicator size="large" color={theme.colors.primary} />
+      </View>
+    );
+  }
+
+  if (loadFailed) {
+    return (
+      <View style={styles.container}>
+        <EmptyState
+          icon="⚠️"
+          title="Couldn't Load Child"
+          description="This child's details could not be read. Please try again."
+          actionLabel="Try Again"
+          onAction={retryLoad}
+        />
       </View>
     );
   }
