@@ -5,6 +5,18 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.292 — Fix: the food-detail row date editor (`app/food/[id].tsx`
+  `handleSaveDate`) had the same gap v0.5.291 closed on Log Exposure: it saved a
+  corrected day earlier than the child's date of birth. A changed date now reads the
+  row's own child (`exposures.child_id`, newly projected into the load so the check
+  does not depend on who is selected by the time the parent taps Save) and, on a hit,
+  alerts "Invalid Date — Date is before Emma's date of birth.", writes nothing and leaves
+  the editor open with the draft. The read sits inside the existing try, so a failed
+  read reports like a failed write. Untouched and blank drafts still close without any
+  read. +2 tests in `id.test.tsx`, +1 real-SQL test in `id-family-scope.test.tsx`.
+  Mutation-checked: disabling the check fails 1 mock test; dropping the `childId`
+  projection fails the real-SQL test only (`createMockDb` returns fixture rows whole, so
+  it cannot see a missing column).
 - v0.5.291 — Fix: Log Exposure saved a backdate earlier than the child's date of birth.
   That is a year typo (2025 for 2026), and the row then exported with a blank
   `age_months` and sat at the bottom of the history as if it were real. `onSubmit` now

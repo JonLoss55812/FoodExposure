@@ -13,7 +13,7 @@ import { STAGE_CONFIG, STAGE_ORDER, CATEGORY_CONFIG, FOOD_CATEGORIES, PREPARATIO
 import type { ExposureStage, FoodCategory } from '@/src/lib/constants';
 import { getNextStage, canBumpStage, getHighestStage } from '@/src/lib/stage';
 import { getThresholdForProfile } from '@/src/lib/thresholds';
-import { generateId, formatDate, resolveCorrectedOccurredAt, toLocalDateInput } from '@/src/lib/utils';
+import { generateId, formatDate, isBeforeDateOfBirth, resolveCorrectedOccurredAt, toLocalDateInput } from '@/src/lib/utils';
 import { deleteFoodCascade } from '@/src/lib/cascade-delete';
 import { describeMergeOutcome, mergeFoods } from '@/src/lib/merge-foods';
 import { findDuplicateFood } from '@/src/lib/food-partition';
@@ -27,7 +27,7 @@ export { RouteErrorBoundary as ErrorBoundary } from '@/src/components/RouteError
 
 type ExposureRow = Pick<
   typeof schema.exposures.$inferSelect,
-  | 'id' | 'stage' | 'rating' | 'notes' | 'occurredAt' | 'createdAt'
+  | 'id' | 'childId' | 'stage' | 'rating' | 'notes' | 'occurredAt' | 'createdAt'
   | 'mealType' | 'temperature' | 'texture' | 'setting'
 >;
 
@@ -129,6 +129,9 @@ export default function FoodDetailScreen() {
       if (selectedChildId) {
         const exps = await db.select({
           id: schema.exposures.id,
+          // The date editor checks a corrected day against this row's own
+          // child's date of birth, not whoever is selected by then.
+          childId: schema.exposures.childId,
           stage: schema.exposures.stage,
           rating: schema.exposures.rating,
           notes: schema.exposures.notes,
@@ -475,6 +478,18 @@ export default function FoodDetailScreen() {
 
     setSaving({ id: exp.id, field: 'date' });
     try {
+      // The Log form's birth-date bound (v0.5.291). Read here rather than on
+      // load: only a changed date needs it, and a failed read lands in the
+      // catch below like a failed write. A missing child or date of birth
+      // never blocks the save.
+      const [child] = await db
+        .select({ name: schema.children.name, dateOfBirth: schema.children.dateOfBirth })
+        .from(schema.children)
+        .where(eq(schema.children.id, exp.childId));
+      if (child && isBeforeDateOfBirth(parsed.data, child.dateOfBirth)) {
+        Alert.alert('Invalid Date', `Date is before ${child.name}'s date of birth.`);
+        return;
+      }
       await db.update(schema.exposures)
         .set({ occurredAt: next })
         .where(eq(schema.exposures.id, exp.id));

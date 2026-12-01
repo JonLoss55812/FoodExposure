@@ -1815,6 +1815,37 @@ describe('FoodDetailScreen', () => {
       expect(alertSpy).not.toHaveBeenCalled();
     });
 
+    it("rejects a date before the child's birth, writes nothing and keeps the editor open", async () => {
+      // A year typo here used to save a row dated before the child existed,
+      // which the CSV then exported with a blank age_months (v0.5.291).
+      queueLoad(FOOD, [exp('exp-1', 'smell', new Date(2026, 8, 10, 8, 0))]);
+      await renderLoaded();
+
+      await openEditor('Smell');
+      typeDate('2026-09-08');
+      mockDb.queueSelect([{ name: 'Emma', dateOfBirth: '2026-09-09' }]);
+      await click('Save exposure date');
+
+      await waitFor(() =>
+        expect(alertSpy).toHaveBeenCalledWith('Invalid Date', "Date is before Emma's date of birth."),
+      );
+      expect(mockDb.writes).toHaveLength(0);
+      expect(input().value).toBe('2026-09-08');
+    });
+
+    it('accepts a corrected date on the day of birth', async () => {
+      queueLoad(FOOD, [exp('exp-1', 'smell', new Date(2026, 8, 10, 8, 0))]);
+      await renderLoaded();
+
+      await openEditor('Smell');
+      typeDate('2026-09-08');
+      mockDb.queueSelect([{ name: 'Emma', dateOfBirth: '2026-09-08' }]);
+      await click('Save exposure date');
+
+      await waitFor(() => expect(mockDb.writes).toHaveLength(1));
+      expect(alertSpy).not.toHaveBeenCalled();
+    });
+
     it('moving an older row onto today stores the current time, as the Log form does', async () => {
       // The editor resolves the draft against the row's own timestamp so an
       // untouched date is a no-op. Before v0.5.272 that same argument made

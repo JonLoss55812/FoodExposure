@@ -115,4 +115,37 @@ describe('FoodDetailScreen family scoping (real SQL)', () => {
     // No row for the foreign child, whether the action was hidden or refused.
     expect(mockSqlite.ids('exposures', "child_id = 'c9'")).toEqual(['e9']);
   });
+
+  /**
+   * The row date editor checks a corrected day against the row's own child's
+   * date of birth (v0.5.291). `createMockDb` returns fixture rows whole, so it
+   * cannot see the load forget to project `childId`; without it the lookup
+   * matches no child and the check silently never runs.
+   */
+  it("refuses a corrected date before the row's child was born", async () => {
+    const ymd = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const daysAgo = (n: number) => new Date(Date.now() - n * 24 * 60 * 60 * 1000);
+    const storedSeconds = Math.floor(daysAgo(10).getTime() / 1000);
+    mockSqlite.raw.exec(`
+      UPDATE children SET date_of_birth = '${ymd(daysAgo(30))}' WHERE id = 'c1';
+      UPDATE exposures SET occurred_at = ${storedSeconds} WHERE id = 'e1';
+    `);
+    await renderFood('apple');
+    const row = await screen.findByLabelText(/^Change date of Touch exposure from /);
+    await act(async () => {
+      fireEvent.click(row);
+    });
+    fireEvent.change(screen.getByLabelText('Exposure date'), {
+      target: { value: ymd(daysAgo(31)) },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText('Save exposure date'));
+    });
+
+    await waitFor(() =>
+      expect(alertSpy).toHaveBeenCalledWith('Invalid Date', "Date is before Emma's date of birth."),
+    );
+    expect(mockSqlite.ids('exposures', `id = 'e1' AND occurred_at = ${storedSeconds}`)).toEqual(['e1']);
+  });
 });
