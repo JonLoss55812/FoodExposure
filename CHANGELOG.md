@@ -5,6 +5,18 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.291 — Fix: Log Exposure saved a backdate earlier than the child's date of birth.
+  That is a year typo (2025 for 2026), and the row then exported with a blank
+  `age_months` and sat at the bottom of the history as if it were real. `onSubmit` now
+  checks the selected child's `dateOfBirth` with the new pure `isBeforeDateOfBirth`
+  (`src/lib/utils.ts`; zero-padded ISO days compared as strings, so no timezone is
+  involved). On a hit it sets an inline `occurredOn` error ("Date is before Emma's date of
+  birth"), reopens the collapsible details as the v0.5.276 invalid callback does, and
+  writes nothing. The check is not in `exposureSchema` because the schema cannot see the
+  child. A missing or malformed date of birth never blocks a Save. The day of birth itself
+  is accepted. +3 helper tests, +3 screen tests in `log.test.tsx`. Mutation-checked:
+  disabling the check fails 2 screen tests; dropping the details reopen fails 1; `<=`
+  for `<` fails the helper's equal-day case.
 - v0.5.290 — Fix: Edit Child (`app/child/[id].tsx`) rendered "Child Not Found — This
   child may have been removed from your family" when its read failed, the false message
   v0.5.285 removed from food detail. It sends a parent to Settings looking for a child who

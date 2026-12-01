@@ -265,6 +265,7 @@ describe('LogExposureScreen', () => {
       return screen.getByLabelText('Date (optional)');
     }
 
+    const daysAgo = (n: number) => new Date(Date.now() - n * 24 * 60 * 60 * 1000);
     const ymd = (d: Date) =>
       `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
         d.getDate()
@@ -303,6 +304,53 @@ describe('LogExposureScreen', () => {
       expect(occurredAt.getMonth()).toBe(past.getMonth());
       expect(occurredAt.getDate()).toBe(past.getDate());
       expect(occurredAt.getHours()).toBe(0);
+    });
+
+    it("rejects a date before the child's birth inline and writes nothing", async () => {
+      // A year typo (2025 for 2026) used to save, and the CSV then showed the
+      // row with a blank age_months. Relative dates: the backdate window is
+      // MAX_BACKDATE_YEARS, so a fixed fixture would age out of it.
+      queueLoad([{ ...EMMA, dateOfBirth: ymd(daysAgo(30)) }], [APPLE]);
+      renderScreen();
+      const input = await openDetails();
+
+      fireEvent.change(input, { target: { value: ymd(daysAgo(31)) } });
+      fireEvent.click(screen.getByLabelText('Select Apple'));
+      tapSave();
+
+      await waitFor(() =>
+        expect(screen.getByText("Date is before Emma's date of birth")).toBeTruthy(),
+      );
+      expect(mockDb.writes).toHaveLength(0);
+    });
+
+    it('accepts a backdate on the day of birth', async () => {
+      queueLoad([{ ...EMMA, dateOfBirth: ymd(daysAgo(30)) }], [APPLE]);
+      renderScreen();
+      const input = await openDetails();
+
+      fireEvent.change(input, { target: { value: ymd(daysAgo(30)) } });
+      fireEvent.click(screen.getByLabelText('Select Apple'));
+      tapSave();
+
+      await waitFor(() => expect(mockDb.writes).toHaveLength(1));
+    });
+
+    it('reopens the hidden details when the date is before birth', async () => {
+      queueLoad([{ ...EMMA, dateOfBirth: ymd(daysAgo(30)) }], [APPLE]);
+      renderScreen();
+      const input = await openDetails();
+      fireEvent.change(input, { target: { value: ymd(daysAgo(31)) } });
+      fireEvent.click(screen.getByLabelText('Hide additional details'));
+      expect(screen.queryByLabelText('Date (optional)')).toBeNull();
+
+      fireEvent.click(screen.getByLabelText('Select Apple'));
+      tapSave();
+
+      await waitFor(() =>
+        expect(screen.getByText("Date is before Emma's date of birth")).toBeTruthy(),
+      );
+      expect(mockDb.writes).toHaveLength(0);
     });
 
     it('rejects a future date inline and writes nothing', async () => {

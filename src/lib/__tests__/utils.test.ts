@@ -13,6 +13,7 @@ import {
   toLocalDateInput,
   formatChildAge,
   ageInMonthsAt,
+  isBeforeDateOfBirth,
 } from '../utils';
 
 describe('generateId', () => {
@@ -608,5 +609,27 @@ describe('ageInMonthsAt — end-of-month birthdays (v0.5.215)', () => {
   it('leaves the ordinary day-of-month rule alone in a long month', () => {
     expect(ageInMonthsAt('2025-01-31', new Date(2025, 2, 30, 12))).toBe(1);
     expect(ageInMonthsAt('2025-01-31', new Date(2025, 2, 31, 12))).toBe(2);
+  });
+});
+
+describe('isBeforeDateOfBirth', () => {
+  it('is true only for a day strictly before the birth date', () => {
+    expect(isBeforeDateOfBirth('2024-10-19', '2024-10-20')).toBe(true);
+    expect(isBeforeDateOfBirth('2023-12-31', '2024-01-01')).toBe(true);
+    expect(isBeforeDateOfBirth('2024-10-20', '2024-10-20')).toBe(false);
+    expect(isBeforeDateOfBirth('2024-10-21', '2024-10-20')).toBe(false);
+  });
+
+  it('tolerates padding on the stored date of birth', () => {
+    expect(isBeforeDateOfBirth('2024-10-19', ' 2024-10-20 ')).toBe(true);
+  });
+
+  it('is false when either date is absent or malformed, so it never blocks a Save on bad data', () => {
+    expect(isBeforeDateOfBirth(undefined, '2024-10-20')).toBe(false);
+    expect(isBeforeDateOfBirth('', '2024-10-20')).toBe(false);
+    expect(isBeforeDateOfBirth('2024-10-19', null)).toBe(false);
+    expect(isBeforeDateOfBirth('2024-10-19', undefined)).toBe(false);
+    expect(isBeforeDateOfBirth('2024-10-19', '20/10/2024')).toBe(false);
+    expect(isBeforeDateOfBirth('2024-1-9', '2024-10-20')).toBe(false);
   });
 });

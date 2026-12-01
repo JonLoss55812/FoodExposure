@@ -13,7 +13,7 @@ import { ChildSelector, StageIndicator, RatingPicker, Button, EmptyState } from 
 import { useChildStore } from '@/src/stores/child-store';
 import { useAuthStore } from '@/src/stores/auth-store';
 import { exposureSchema, type ExposureFormData } from '@/src/lib/validation';
-import { generateId, resolveOccurredAt } from '@/src/lib/utils';
+import { generateId, isBeforeDateOfBirth, resolveOccurredAt } from '@/src/lib/utils';
 import { resolveSelectedFoodId } from '@/src/lib/food-partition';
 import { createInFlightLatch } from '@/src/lib/in-flight';
 import { STAGE_CONFIG, MEAL_TYPES, TEMPERATURES, TEXTURES, SETTINGS } from '@/src/lib/constants';
@@ -43,7 +43,7 @@ export default function LogExposureScreen() {
   // threshold that is the app's core clinical metric.
   const submitLatch = useRef(createInFlightLatch()).current;
 
-  const { control, handleSubmit, setValue, getValues, watch, reset, clearErrors, formState: { errors } } = useForm<
+  const { control, handleSubmit, setValue, getValues, watch, reset, clearErrors, setError, formState: { errors } } = useForm<
     z.input<typeof exposureSchema>,
     unknown,
     ExposureFormData
@@ -110,6 +110,15 @@ export default function LogExposureScreen() {
   );
 
   const onSubmit = async (data: ExposureFormData) => {
+    // The schema cannot see the child, so the birth-date bound is checked
+    // here. The field sits in the collapsible details: reopen it, as the
+    // invalid callback does, or Save fails with nothing on screen saying why.
+    const child = childrenList.find((c) => c.id === data.childId);
+    if (child && isBeforeDateOfBirth(data.occurredOn, child.dateOfBirth)) {
+      setError('occurredOn', { message: `Date is before ${child.name}'s date of birth` });
+      setShowDetails(true);
+      return;
+    }
     if (!submitLatch.tryAcquire()) return;
     setSaving(true);
     try {

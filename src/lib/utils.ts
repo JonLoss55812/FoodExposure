@@ -190,6 +190,25 @@ export function toLocalDateInput(value?: Date | number | string | null): string 
 }
 
 /**
+ * True when the `YYYY-MM-DD` day `day` falls strictly before the child's
+ * `YYYY-MM-DD` date of birth: a backdate year typo (2025 for 2026) that would
+ * otherwise be saved and export with a blank `age_months`. Zero-padded ISO
+ * days order lexicographically, so no Date parsing (or timezone) is involved.
+ * False when either is absent or malformed: bad data must not block a Save,
+ * and the schema's format refine owns a malformed `day`.
+ */
+export function isBeforeDateOfBirth(
+  day: string | null | undefined,
+  dateOfBirth: string | null | undefined,
+): boolean {
+  if (typeof day !== 'string' || typeof dateOfBirth !== 'string') return false;
+  const dob = dateOfBirth.trim();
+  const isoDay = /^\d{4}-\d{2}-\d{2}$/;
+  if (!isoDay.test(day) || !isoDay.test(dob)) return false;
+  return day < dob;
+}
+
+/**
  * A child's age in **whole months** at the instant `at`, or `null` when it
  * cannot be known: a blank, non-string, malformed or rollover date of birth, an
  * unparseable `at`, or an `at` that falls before the birth. Parsed at local
