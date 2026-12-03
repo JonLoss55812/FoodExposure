@@ -228,6 +228,56 @@ describe('FoodsScreen', () => {
     expect(screen.queryByText('Apple')).toBeNull();
   });
 
+  it('"All" undoes a category filter', async () => {
+    queueLoad([APPLE, BROCCOLI]);
+    renderScreen();
+    await waitFor(() => expect(screen.getByText('Apple')).toBeTruthy());
+    await click('Filter by Vegetable');
+    expect(screen.queryByText('Apple')).toBeNull();
+
+    await click('Filter by all categories');
+
+    expect(screen.getByText('Apple')).toBeTruthy();
+    expect(screen.getByText('Broccoli')).toBeTruthy();
+  });
+
+  // This tab is the way into food detail, which owns rename, merge, Bump and
+  // the per-exposure editors. Each entry must route to the row that was
+  // tapped: a wrong or shared id opens another food's history without warning.
+  describe('navigation', () => {
+    it('opens the tapped food from the list', async () => {
+      queueLoad([APPLE, BROCCOLI]);
+      renderScreen();
+      await waitFor(() => expect(screen.getByText('Broccoli')).toBeTruthy());
+
+      await click('Open Broccoli details');
+
+      expect(mockRouter.push).toHaveBeenCalledTimes(1);
+      expect(mockRouter.push).toHaveBeenCalledWith('/food/food-2');
+    });
+
+    it('opens a safe food from its pinned chip', async () => {
+      queueLoad([APPLE, CHICKEN]);
+      renderScreen();
+      await waitFor(() => expect(screen.getByText('⭐ Safe Foods')).toBeTruthy());
+
+      await click('Open Chicken details');
+
+      expect(mockRouter.push).toHaveBeenCalledTimes(1);
+      expect(mockRouter.push).toHaveBeenCalledWith('/food/food-3');
+    });
+
+    it('opens Add Food from the header when the library is not empty', async () => {
+      queueLoad([APPLE]);
+      renderScreen();
+      await waitFor(() => expect(screen.getByText('Apple')).toBeTruthy());
+
+      await click('Add new food');
+
+      expect(mockRouter.push).toHaveBeenCalledWith('/food/add');
+    });
+  });
+
   it('shows the add-food empty state when the family has no foods at all', async () => {
     queueLoad([]);
     renderScreen();

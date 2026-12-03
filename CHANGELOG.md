@@ -5,6 +5,15 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.294 — Test: the Foods tab's ways into food detail had no tests. Coverage showed the
+  list row's and the safe-food chip's `router.push(`/food/${item.id}`)`, the header "+ Add"
+  button and the "All" category chip were never exercised; only the empty state's Add Food
+  CTA was. This tab is the only route to food detail (rename, merge, Bump, the per-exposure
+  editors), so a wrong id there opens another food's history with nothing to say so. +4
+  tests in `app/(tabs)/__tests__/foods.test.tsx`. Mutation-checked: routing the row to a
+  fixed id, and disabling the chip, header Add and All handlers each fail exactly 1 test.
+  No app code changed. Pull-to-refresh (`onRefresh`) is still uncovered: jsdom cannot fire
+  a `RefreshControl`.
 - v0.5.293 — Fix: Edit Child (`ChildForm`'s edit path, hosted by `app/child/[id].tsx`)
   could move a date of birth past the child's existing exposures — the other side of the
   v0.5.291–v0.5.292 bound, and the rows would then export with a blank `age_months`. A
