@@ -1,6 +1,6 @@
 # NEXT_STEPS.md
 
-Reviewed at: v0.5.294. 1308 tests pass across 77 suites. `npx tsc --noEmit` and
+Reviewed at: v0.5.296. 1311 tests pass across 77 suites. `npx tsc --noEmit` and
 `npx tsc --noEmit --noUnusedLocals` are both clean.
 
 This file lists only **open** work. At v0.5.240 it was cut from a 72 KB session log, which
@@ -125,16 +125,22 @@ on an item, because this file has lagged behind the code before.
     child's data (v0.5.268). Checked again at v0.5.281: a superseded load reads
     `selectedChildId` from the store *after* its first await, so it loads the new child too.
 
-15. **Coverage gaps left after v0.5.294:** the Foods tab's pull-to-refresh
-    (`onRefresh`, jsdom cannot fire `RefreshControl`) and `app/child/add.tsx`'s Cancel
-    link. Everything else under `app/` and `src/` is at or above 90% lines. Neither is
-    worth a harness change on its own.
+15. **Progress and the dashboard key their load-failure state on the child only.** Foods
+    now keys on the family too (v0.5.295). Progress reads are family-scoped through a join
+    on `children`, so with no child selected on both sides of a family switch a failed
+    read could keep the old family's numbers. Not changed: sign-out normally unmounts the
+    tabs, and no session has seen it. Copy the `loadedFamilyId` pattern if a device run does.
 
 ### Caveats for future callers
 
 - To test a second tab focus, use the `mockFocus.callback` seam in `index.test.tsx` and
   `settings.test.tsx` (v0.5.288) and `log.test.tsx` (v0.5.289). `foods` and `progress`
   tests still mock `useFocusEffect` as a run-once effect; copy the seam there if a test needs a refocus.
+
+- FlashList under jsdom never renders a custom `refreshControl`, so mocking
+  `RefreshControl` from `react-native` captures nothing. To drive pull-to-refresh, wrap
+  `@shopify/flash-list`'s `FlashList` and record its `refreshControl` prop, as
+  `foods.test.tsx` does (v0.5.296).
 
 - The load-failure rule (v0.5.282: a failed read must not render an empty or not-found
   state, nor keep another child's/family's data) now covers the dashboard, Foods,
