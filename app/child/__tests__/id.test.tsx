@@ -168,6 +168,48 @@ describe('ChildDetailScreen', () => {
     expect(mockRouter.back).not.toHaveBeenCalled();
   });
 
+  // v0.5.291–v0.5.292 keep an exposure from being dated before the birth; this
+  // is the other side of that bound. A DOB moved past logged exposures would
+  // export those rows with a blank `age_months`.
+  describe('date of birth after the first logged exposure', () => {
+    const firstExposure = { occurredAt: new Date(2024, 2, 10, 12) }; // 2024-03-10, local
+
+    it('refuses a date of birth later than the first exposure, and writes nothing', async () => {
+      await renderWith([NOAH]);
+      mockDb.queueSelect([firstExposure]);
+      type('Date of birth (optional)', '2024-03-11');
+      await tapSave();
+
+      expect(
+        await screen.findByText('Noah has an exposure logged on 2024-03-10, before this date.'),
+      ).toBeTruthy();
+      expect(mockDb.writes).toHaveLength(0);
+      expect(mockRouter.back).not.toHaveBeenCalled();
+    });
+
+    it('accepts a date of birth on the same day as the first exposure', async () => {
+      await renderWith([NOAH]);
+      mockDb.queueSelect([firstExposure]);
+      type('Date of birth (optional)', '2024-03-10');
+      await tapSave();
+
+      await waitFor(() => expect(updates()).toHaveLength(1));
+      expect(updates()[0].values).toMatchObject({ dateOfBirth: '2024-03-10' });
+    });
+
+    it('does not block other edits when the stored date of birth is unchanged', async () => {
+      // Rows saved before the bound existed may already predate the birth. A
+      // parent fixing a name must not be stopped by data they did not touch.
+      await renderWith([NOAH]);
+      mockDb.queueSelect([{ occurredAt: new Date(2024, 0, 1, 12) }]);
+      type("Child's name", 'Noah B');
+      await tapSave();
+
+      await waitFor(() => expect(updates()).toHaveLength(1));
+      expect(updates()[0].values).toMatchObject({ name: 'Noah B', dateOfBirth: '2024-03-15' });
+    });
+  });
+
   it('shows a not-found state for an id outside this family', async () => {
     await renderWith([]);
     expect(screen.getByText('Child Not Found')).toBeTruthy();

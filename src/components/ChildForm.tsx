@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { View, Text, TextInput, Pressable, Alert } from 'react-native';
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { StyleSheet } from 'react-native-unistyles';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -10,7 +10,7 @@ import * as schema from '@/src/db/schema';
 import { useAuthStore } from '@/src/stores/auth-store';
 import { useChildStore } from '@/src/stores/child-store';
 import { childSchema, type ChildFormData } from '@/src/lib/validation';
-import { generateId } from '@/src/lib/utils';
+import { generateId, isBeforeDateOfBirth, toLocalDateInput } from '@/src/lib/utils';
 import { createInFlightLatch } from '@/src/lib/in-flight';
 import { Button } from './Button';
 
@@ -68,7 +68,7 @@ export function ChildForm({ submitLabel, submitIcon, onSaved, child }: ChildForm
   // `saving` lags a render behind the tap; the latch is synchronous.
   const submitLatch = useRef(createInFlightLatch()).current;
 
-  const { control, handleSubmit, setValue, watch, formState: { errors } } = useForm<
+  const { control, handleSubmit, setValue, setError, watch, formState: { errors } } = useForm<
     z.input<typeof childSchema>,
     unknown,
     ChildFormData
@@ -100,6 +100,25 @@ export function ChildForm({ submitLabel, submitIcon, onSaved, child }: ChildForm
     const notes = data.notes ?? null;
     try {
       if (child) {
+        // The other side of the exposure-date bound (v0.5.291–v0.5.292): a
+        // date of birth moved past logged exposures would export them with a
+        // blank `age_months`. Only a changed date is checked, so rows saved
+        // before the bound existed never block an unrelated edit.
+        if (dateOfBirth && dateOfBirth !== child.dateOfBirth) {
+          const [first] = await db
+            .select({ occurredAt: schema.exposures.occurredAt })
+            .from(schema.exposures)
+            .where(eq(schema.exposures.childId, child.id))
+            .orderBy(asc(schema.exposures.occurredAt))
+            .limit(1);
+          const firstDay = toLocalDateInput(first?.occurredAt);
+          if (isBeforeDateOfBirth(firstDay, dateOfBirth)) {
+            setError('dateOfBirth', {
+              message: `${data.name} has an exposure logged on ${firstDay}, before this date.`,
+            });
+            return;
+          }
+        }
         await db
           .update(schema.children)
           .set({ name: data.name, dateOfBirth, avatarEmoji: data.avatarEmoji, notes })

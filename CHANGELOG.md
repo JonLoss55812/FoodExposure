@@ -5,6 +5,18 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.293 — Fix: Edit Child (`ChildForm`'s edit path, hosted by `app/child/[id].tsx`)
+  could move a date of birth past the child's existing exposures — the other side of the
+  v0.5.291–v0.5.292 bound, and the rows would then export with a blank `age_months`. A
+  *changed*, non-blank date of birth now reads the child's earliest `occurred_at`
+  (`orderBy(asc).limit(1)`) and, when that local day is before the new date, sets an inline
+  `dateOfBirth` error ("Noah has an exposure logged on 2024-03-10, before this date.") and
+  writes nothing. The day of the first exposure itself is accepted. An unchanged date of
+  birth skips the read, so rows saved before the bound existed never block a name or notes
+  edit. The read is inside the existing try, so a failed read reports as "Failed to save
+  child". The Add path is untouched (a new child has no exposures). +3 tests in
+  `app/child/__tests__/id.test.tsx`. Mutation-checked: removing the check, making it
+  inclusive (`<=`), and dropping the changed-date condition each fail exactly 1 test.
 - v0.5.292 — Fix: the food-detail row date editor (`app/food/[id].tsx`
   `handleSaveDate`) had the same gap v0.5.291 closed on Log Exposure: it saved a
   corrected day earlier than the child's date of birth. A changed date now reads the
