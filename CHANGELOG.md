@@ -5,6 +5,16 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.295 — Fix: the Foods tab's "Couldn't Load Foods" state was keyed only on the
+  selected child, so a failed load after a *family* change, with the same child selection
+  on both sides (none, say), left the previous family's library on screen as if it were
+  the new family's. That breaks the v0.5.282 load-failure rule. `app/(tabs)/foods.tsx`
+  now records `loadedFamilyId` beside `loadedChildId` and shows the error state when
+  either differs, the way Log Exposure keys on `loadedFamilyId`. A failed refresh for the
+  same child and family still keeps the list. Found by a read-only bug sweep, which judged
+  it unlikely in practice (sign-out normally unmounts the tabs); fixed because it is a
+  one-line widening of an existing rule. +1 test in `app/(tabs)/__tests__/foods.test.tsx`.
+  Mutation-checked: dropping the family term fails it.
 - v0.5.294 — Test: the Foods tab's ways into food detail had no tests. Coverage showed the
   list row's and the safe-food chip's `router.push(`/food/${item.id}`)`, the header "+ Add"
   button and the "All" category chip were never exercised; only the empty state's Add Food

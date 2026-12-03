@@ -46,6 +46,10 @@ export default function FoodsScreen() {
   // cards never name the child, so a failed load after a switch would pass
   // the previous child's counts off as this child's — the v0.5.282 rule.
   const [loadedChildId, setLoadedChildId] = useState<string | null | undefined>(undefined);
+  // The foods themselves are the family's, so a failed load after a family
+  // change must not keep the old family's library either — even when the
+  // selected child (say, none) is the same on both sides of the switch.
+  const [loadedFamilyId, setLoadedFamilyId] = useState<string | undefined>(undefined);
   const [loadFailed, setLoadFailed] = useState(false);
   const mergeLatch = useRef(createInFlightLatch()).current;
 
@@ -75,6 +79,7 @@ export default function FoodsScreen() {
 
       setFoods(buildFoodsWithStats(allFoods, allExposures));
       setLoadedChildId(selectedChildId);
+      setLoadedFamilyId(familyId);
       setLoadFailed(false);
     } catch (err) {
       setLoadFailed(true);
@@ -270,10 +275,10 @@ export default function FoodsScreen() {
 
       {/* Food List */}
       {(() => {
-        // A failed refresh for the same child keeps its (still correct) list.
-        // With nothing of this child's to show, say the read failed rather
-        // than "No Foods Yet", which would invite re-adding the library.
-        if (loadFailed && loadedChildId !== selectedChildId) {
+        // A failed refresh for the same child and family keeps its (still
+        // correct) list. With nothing of theirs to show, say the read failed
+        // rather than "No Foods Yet", which would invite re-adding the library.
+        if (loadFailed && (loadedChildId !== selectedChildId || loadedFamilyId !== familyId)) {
           return (
             <EmptyState
               icon="⚠️"

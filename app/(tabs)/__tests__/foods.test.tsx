@@ -366,6 +366,29 @@ describe('FoodsScreen', () => {
     expect(screen.queryByText('2/15')).toBeNull();
   });
 
+  // The library is the family's, so a failed load after a family change must
+  // not leave the previous family's foods on screen, even when the selected
+  // child (here none) is the same before and after.
+  it("does not show the previous family's foods when the new family's load fails", async () => {
+    useChildStore.getState().clear();
+    mockDb.queueSelect([APPLE]);
+    renderScreen();
+    await waitFor(() => expect(screen.getByText('Apple')).toBeTruthy());
+
+    mockDb.failReads();
+    act(() => {
+      useAuthStore.getState().login({
+        userId: 'user-2',
+        familyId: 'fam-2',
+        email: 'bo@tonguetutor.app',
+        displayName: 'Bo',
+      });
+    });
+
+    await waitFor(() => expect(screen.getByText("Couldn't Load Foods")).toBeTruthy());
+    expect(screen.queryByText('Apple')).toBeNull();
+  });
+
   // A failed reload for the same child keeps the list: it is still this
   // child's. The reload after a merge is one this harness can drive.
   it('keeps the list when a reload for the same child fails', async () => {
