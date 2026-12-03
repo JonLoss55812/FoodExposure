@@ -37,6 +37,20 @@ jest.mock('expo-router', () => ({
   },
 }));
 
+// jsdom has no pull gesture, and FlashList never renders a custom
+// `refreshControl` there, so record the element the screen hands it; a test
+// reads the latest one and calls its `onRefresh` the way the gesture would.
+let mockRefreshControl: React.ReactElement<{ refreshing: boolean; onRefresh: () => Promise<void> }> | undefined;
+jest.mock('@shopify/flash-list', () => {
+  const actual = jest.requireActual('@shopify/flash-list');
+  const { createElement } = jest.requireActual('react');
+  function FlashList(props: { refreshControl?: typeof mockRefreshControl }) {
+    mockRefreshControl = props.refreshControl;
+    return createElement(actual.FlashList, props);
+  }
+  return { ...actual, FlashList };
+});
+
 let mockDb: MockDb;
 jest.mock('@/src/db/client', () => ({
   get db() {
@@ -347,6 +361,28 @@ describe('FoodsScreen', () => {
 
     await waitFor(() => expect(screen.getByText('Apple')).toBeTruthy());
     expect(screen.queryByText("Couldn't Load Foods")).toBeNull();
+  });
+
+  it('reloads the list and counts on pull-to-refresh, then stops the spinner', async () => {
+    queueLoad([APPLE]);
+    renderScreen();
+    await waitFor(() => expect(screen.getByText('0/15')).toBeTruthy());
+    expect(mockRefreshControl?.props.refreshing).toBe(false);
+
+    // Logged elsewhere since the first load: a new food and an exposure.
+    queueLoad([APPLE, BROCCOLI], [{ foodId: APPLE.id, stage: 'taste' }]);
+    let pending!: Promise<void>;
+    act(() => {
+      pending = mockRefreshControl!.props.onRefresh();
+    });
+    expect(mockRefreshControl?.props.refreshing).toBe(true);
+    await act(async () => {
+      await pending;
+    });
+
+    expect(screen.getByText('Broccoli')).toBeTruthy();
+    expect(screen.getByText('1/15')).toBeTruthy();
+    expect(mockRefreshControl?.props.refreshing).toBe(false);
   });
 
   // The cards' counts are per child and the screen never names the child, so

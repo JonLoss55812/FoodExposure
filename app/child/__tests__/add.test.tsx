@@ -96,6 +96,17 @@ describe('AddChildScreen', () => {
     expect(getComputedStyle(screen.getByLabelText('Cancel')).minHeight).toBe('44px');
   });
 
+  it('Cancel goes back without writing, even with the form filled in', async () => {
+    render(<AddChildScreen />);
+    type("Child's name", 'Emma');
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText('Cancel'));
+    });
+
+    expect(mockRouter.back).toHaveBeenCalledTimes(1);
+    expect(mockDb.writes).toHaveLength(0);
+  });
+
   it('rejects a whitespace-only name through the schema and writes nothing', async () => {
     render(<AddChildScreen />);
     type("Child's name", '   ');

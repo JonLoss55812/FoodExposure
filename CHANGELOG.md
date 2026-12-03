@@ -5,6 +5,17 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.296 — Test: closes the two coverage gaps NEXT_STEPS C15 left after v0.5.294.
+  (1) The Foods tab's pull-to-refresh (`onRefresh`). v0.5.294 put this down to jsdom having
+  no pull gesture, but the real obstacle is that FlashList under jsdom never renders a
+  custom `refreshControl` element, so a mocked `RefreshControl` from `react-native` is never
+  called. `foods.test.tsx` now wraps `@shopify/flash-list`'s `FlashList` to record the
+  `refreshControl` element the screen passes in, and calls its `onRefresh` the way the
+  gesture would. The test checks that `refreshing` turns on, the reload brings in a new food
+  and a new count, and `refreshing` turns off again. (2) `app/child/add.tsx`'s header Cancel:
+  with the form filled in, it calls `router.back()` once and writes nothing. +2 tests.
+  Mutation-checked: removing the `await loadFoods()` call, removing `setRefreshing(false)`,
+  and making Cancel a no-op each fail exactly 1 test. No app code changed.
 - v0.5.295 — Fix: the Foods tab's "Couldn't Load Foods" state was keyed only on the
   selected child, so a failed load after a *family* change, with the same child selection
   on both sides (none, say), left the previous family's library on screen as if it were
