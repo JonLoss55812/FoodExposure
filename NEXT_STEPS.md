@@ -1,6 +1,6 @@
 # NEXT_STEPS.md
 
-Reviewed at: v0.5.292. 1301 tests pass across 77 suites. `npx tsc --noEmit` and
+Reviewed at: v0.5.294. 1308 tests pass across 77 suites. `npx tsc --noEmit` and
 `npx tsc --noEmit --noUnusedLocals` are both clean.
 
 This file lists only **open** work. At v0.5.240 it was cut from a 72 KB session log, which
@@ -125,11 +125,10 @@ on an item, because this file has lagged behind the code before.
     child's data (v0.5.268). Checked again at v0.5.281: a superseded load reads
     `selectedChildId` from the store *after* its first await, so it loads the new child too.
 
-14. **Edit Child can move a date of birth past existing exposures.** Since v0.5.292 an
-    exposure cannot be dated before the birth, but `ChildForm` does not check a new DOB
-    against the child's earliest exposure, so those rows would export a blank
-    `age_months`. A fix needs one read in `app/child/[id].tsx`'s save. It was left out
-    of v0.5.291–v0.5.292 to keep those changes small.
+15. **Coverage gaps left after v0.5.294:** the Foods tab's pull-to-refresh
+    (`onRefresh`, jsdom cannot fire `RefreshControl`) and `app/child/add.tsx`'s Cancel
+    link. Everything else under `app/` and `src/` is at or above 90% lines. Neither is
+    worth a harness change on its own.
 
 ### Caveats for future callers
 
@@ -145,7 +144,9 @@ on an item, because this file has lagged behind the code before.
   because the dashboard and Log both call `ensureSelection` from their own loads. The
   onboarding/join lookups run inside tap handlers, where an Alert is the right response.
 
-- An exposure date may not fall before the child's date of birth (v0.5.291–v0.5.292).
+- An exposure date may not fall before the child's date of birth (v0.5.291–v0.5.292),
+  and an edited date of birth may not fall after the child's first exposure (v0.5.293,
+  `ChildForm`'s edit path; checked only when the date changes, so legacy rows never block).
   Log Exposure and the food-detail row editor check it with `isBeforeDateOfBirth`
   (`src/lib/utils.ts`). A new date-entry path must check it too. It is not in
   `exposureSchema`, because the schema cannot see the child.
