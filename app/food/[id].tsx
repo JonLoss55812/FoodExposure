@@ -319,7 +319,7 @@ export default function FoodDetailScreen() {
   };
 
   /**
-   * Correct a logged exposure's **rating** in place (NEXT_STEPS gap #-1).
+   * Correct a logged exposure's **rating** in place (v0.5.168).
    *
    * v0.5.167 made stage correctable but left every other dimension only
    * fixable by delete-and-re-log, which discards the row's `createdAt` and
@@ -368,7 +368,7 @@ export default function FoodDetailScreen() {
   };
 
   /**
-   * Correct a logged exposure's **notes** in place (NEXT_STEPS gap #-1).
+   * Correct a logged exposure's **notes** in place (v0.5.169).
    *
    * Notes is the one free-text dimension on an exposure and the only place a
    * parent records *why* a session went the way it did — which is exactly the
