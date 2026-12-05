@@ -129,6 +129,14 @@ on an item, because this file has lagged behind the code before.
     child's data (v0.5.268). Checked again at v0.5.281: a superseded load reads
     `selectedChildId` from the store *after* its first await, so it loads the new child too.
 
+16. **The load-failure state is copied into seven screens** (critique-2026-12-04 #1):
+    `loading`, `hasLoadedRef`, `loaded{Child,Family}Id` and `loadFailed`, each keyed a
+    little differently. A `useScopedLoad({ scope: [familyId, childId], load })` hook would
+    make a new screen follow the v0.5.282 rule by default. Migrate one screen per commit,
+    starting with Progress. The existing load-failure tests are the safety net. The dashboard
+    is the awkward one, because its children list and its per-child numbers are stale under
+    different keys (v0.5.297).
+
 ### Caveats for future callers
 
 - To test a second tab focus, use the `mockFocus.callback` seam in `index.test.tsx` and
