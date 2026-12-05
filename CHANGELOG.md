@@ -5,6 +5,19 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.298 — Refactor: the four food-detail row editors (stage, rating, notes, date) share
+  one write path, `saveExposureField` in `app/food/[id].tsx` (critique-2026-12-04 #2, the
+  cheap cut ahead of NEXT_STEPS C1). Each handler copied the same steps: set `saving`,
+  update, patch the row with a functional setter, close the editor, log and alert on
+  failure, and release `rowEditLatch` in `finally`. Each handler still acquires the latch
+  and keeps its own no-op and validation early returns, so no latch-release path moved.
+  The date editor passes its date-of-birth read as `beforeWrite`, which runs inside the try
+  (a failed read is still reported like a failed write) and returns false to leave the
+  editor open. Only a changed `occurredAt` re-sorts the list. The user-facing copy is unchanged. The existing
+  `id.test.tsx` suite passed unchanged, and it catches these mutations of the helper:
+  dropping the re-sort (2 failures), ignoring `beforeWrite`'s veto (1), and skipping the
+  latch release (5).
+
 - v0.5.297 — Fix: the dashboard no longer shows the previous family's children after a
   failed family switch (NEXT_STEPS C15). Login clears the child selection when the family
   changes, so the old child-keyed check did fire, but the child chips and the

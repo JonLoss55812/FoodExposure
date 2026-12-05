@@ -266,6 +266,46 @@ export default function FoodDetailScreen() {
   };
 
   /**
+   * The write half shared by the four row editors. The caller has already
+   * acquired `rowEditLatch` and handled its own no-op and validation returns;
+   * this releases the latch on every path from here. `beforeWrite` runs inside
+   * the try, so a failed read in it is reported like a failed write; returning
+   * false abandons the save with the editor left open. A changed date re-sorts
+   * the list, which is ordered newest first.
+   */
+  const saveExposureField = async (
+    exp: ExposureRow,
+    field: ExposureEditField,
+    patch: Partial<Pick<ExposureRow, 'stage' | 'rating' | 'notes' | 'occurredAt'>>,
+    failure: { log: string; alert: string },
+    beforeWrite?: () => Promise<boolean>,
+  ) => {
+    setSaving({ id: exp.id, field });
+    try {
+      if (beforeWrite && !(await beforeWrite())) return;
+      await db.update(schema.exposures)
+        .set(patch)
+        .where(eq(schema.exposures.id, exp.id));
+      // Patch locally rather than reloading — this screen loads in a
+      // useEffect, not on focus. Functional so a concurrent bump's reload
+      // survives the patch (v0.5.207); `highestStage` is derived, so a stage
+      // correction moves the "Bump to X" target in either direction.
+      setExposuresList((rows) => {
+        const patched = rows.map((row) => (row.id === exp.id ? { ...row, ...patch } : row));
+        return 'occurredAt' in patch ? patched.sort(compareExposuresNewestFirst) : patched;
+      });
+      setEditing(null);
+    } catch (err) {
+      console.error(`Failed to change exposure ${failure.log}:`, err);
+      Alert.alert('Error', `${failure.alert} Please try again.`);
+      // Leave the row open so the draft survives and the retry is one tap.
+    } finally {
+      rowEditLatch.release();
+      setSaving(null);
+    }
+  };
+
+  /**
    * Correct a logged exposure's stage in place.
    *
    * v0.5.163 made an exposure deletable but not editable, so fixing a
@@ -292,30 +332,10 @@ export default function FoodDetailScreen() {
       return;
     }
 
-    setSaving({ id: exp.id, field: 'stage' });
-    try {
-      await db.update(schema.exposures)
-        .set({ stage: next })
-        .where(eq(schema.exposures.id, exp.id));
-      // Patch locally rather than reloading — this screen loads in a
-      // useEffect, not on focus. Recomputing the highest stage is the
-      // load-bearing half, in both directions: correcting the row that
-      // established the highest stage downward must move the "Bump to X"
-      // target back down, and correcting one upward must move it up.
-      // Functional for the same reason as the delete: a concurrent bump's
-      // reload must survive this patch (v0.5.207). `highestStage` is derived.
-      setExposuresList((rows) =>
-        rows.map((row) => (row.id === exp.id ? { ...row, stage: next } : row))
-      );
-      setEditing(null);
-    } catch (err) {
-      console.error('Failed to change exposure stage:', err);
-      Alert.alert('Error', 'Failed to change stage. Please try again.');
-      // Leave the row open so the retry is one tap rather than a re-open.
-    } finally {
-      rowEditLatch.release();
-      setSaving(null);
-    }
+    await saveExposureField(exp, 'stage', { stage: next }, {
+      log: 'stage',
+      alert: 'Failed to change stage.',
+    });
   };
 
   /**
@@ -346,25 +366,10 @@ export default function FoodDetailScreen() {
 
     const value = next === exp.rating ? null : next;
 
-    setSaving({ id: exp.id, field: 'rating' });
-    try {
-      await db.update(schema.exposures)
-        .set({ rating: value })
-        .where(eq(schema.exposures.id, exp.id));
-      // Patch locally rather than reloading — this screen loads in a
-      // useEffect, not on focus, matching the other editors here.
-      setExposuresList((rows) =>
-        rows.map((row) => (row.id === exp.id ? { ...row, rating: value } : row)),
-      );
-      setEditing(null);
-    } catch (err) {
-      console.error('Failed to change exposure rating:', err);
-      Alert.alert('Error', 'Failed to change rating. Please try again.');
-      // Leave the row open so the retry is one tap rather than a re-open.
-    } finally {
-      rowEditLatch.release();
-      setSaving(null);
-    }
+    await saveExposureField(exp, 'rating', { rating: value }, {
+      log: 'rating',
+      alert: 'Failed to change rating.',
+    });
   };
 
   /**
@@ -409,23 +414,10 @@ export default function FoodDetailScreen() {
       return;
     }
 
-    setSaving({ id: exp.id, field: 'notes' });
-    try {
-      await db.update(schema.exposures)
-        .set({ notes: value })
-        .where(eq(schema.exposures.id, exp.id));
-      setExposuresList((rows) =>
-        rows.map((row) => (row.id === exp.id ? { ...row, notes: value } : row)),
-      );
-      setEditing(null);
-    } catch (err) {
-      console.error('Failed to change exposure notes:', err);
-      Alert.alert('Error', 'Failed to save notes. Please try again.');
-      // Leave the editor open so the draft is not lost and the retry is one tap.
-    } finally {
-      rowEditLatch.release();
-      setSaving(null);
-    }
+    await saveExposureField(exp, 'notes', { notes: value }, {
+      log: 'notes',
+      alert: 'Failed to save notes.',
+    });
   };
 
   /**
@@ -476,37 +468,24 @@ export default function FoodDetailScreen() {
       return;
     }
 
-    setSaving({ id: exp.id, field: 'date' });
-    try {
+    const draftDay = parsed.data;
+    await saveExposureField(exp, 'date', { occurredAt: next }, {
+      log: 'date',
+      alert: 'Failed to save date.',
+    }, async () => {
       // The Log form's birth-date bound (v0.5.291). Read here rather than on
-      // load: only a changed date needs it, and a failed read lands in the
-      // catch below like a failed write. A missing child or date of birth
-      // never blocks the save.
+      // load: only a changed date needs it, and a failed read is reported like
+      // a failed write. A missing child or date of birth never blocks the save.
       const [child] = await db
         .select({ name: schema.children.name, dateOfBirth: schema.children.dateOfBirth })
         .from(schema.children)
         .where(eq(schema.children.id, exp.childId));
-      if (child && isBeforeDateOfBirth(parsed.data, child.dateOfBirth)) {
+      if (child && isBeforeDateOfBirth(draftDay, child.dateOfBirth)) {
         Alert.alert('Invalid Date', `Date is before ${child.name}'s date of birth.`);
-        return;
+        return false;
       }
-      await db.update(schema.exposures)
-        .set({ occurredAt: next })
-        .where(eq(schema.exposures.id, exp.id));
-      setExposuresList((rows) =>
-        rows
-          .map((row) => (row.id === exp.id ? { ...row, occurredAt: next } : row))
-          .sort(compareExposuresNewestFirst),
-      );
-      setEditing(null);
-    } catch (err) {
-      console.error('Failed to change exposure date:', err);
-      Alert.alert('Error', 'Failed to save date. Please try again.');
-      // Leave the editor open so the draft is not lost and the retry is one tap.
-    } finally {
-      rowEditLatch.release();
-      setSaving(null);
-    }
+      return true;
+    });
   };
 
   const handleToggleSafeFood = async () => {

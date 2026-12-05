@@ -1,6 +1,6 @@
 # NEXT_STEPS.md
 
-Reviewed at: v0.5.297. 1312 tests pass across 77 suites. `npx tsc --noEmit` and
+Reviewed at: v0.5.298. 1312 tests pass across 77 suites. `npx tsc --noEmit` and
 `npx tsc --noEmit --noUnusedLocals` are both clean.
 
 This file lists only **open** work. At v0.5.240 it was cut from a 72 KB session log, which
@@ -89,6 +89,10 @@ on an item, because this file has lagged behind the code before.
 
    A hook has to keep all of these behaviours. v0.5.238's tests catch half of them if they
    are lost (`.planning/pusher/tests-2026-10-28.md`). Budget a whole session.
+   The four row editors already share `saveExposureField` (v0.5.298), so the hook needs
+   to cover only the food-level writes: rename, category, preparation, safe toggle, bump,
+   merge and the two deletes. The next cheap cut is to extract the row list and its
+   editors as an `ExposureHistory` component, keeping the four "one editor open" tests (D).
 2. **`handleDeleteFood` guards on the `deleting` state, not on `deleteLatch.busy`.** The
    merge and delete-exposure handlers use `.busy`. A double tap can open two confirm
    dialogs, but the latch inside the callback still allows only one delete, so this is
