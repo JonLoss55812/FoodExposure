@@ -5,6 +5,18 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.297 — Fix: the dashboard no longer shows the previous family's children after a
+  failed family switch (NEXT_STEPS C15). Login clears the child selection when the family
+  changes, so the old child-keyed check did fire, but the child chips and the
+  "Couldn't Load Your Family" branch read `childrenList`, which still held the old family's
+  children. A parent could see and tap them under the new family. The screen now records
+  `loadedFamilyId` when the children read succeeds and withholds the list (`shownChildren`)
+  while a load has failed for a different family, which reaches the existing "Couldn't Load
+  Your Family" state. Mutation-checked: with `shownChildren = childrenList` the new
+  `index.test.tsx` test fails. Progress was checked and left as it is: login drops the
+  selection on a family change, so Progress shows "Select a Child", and any child picked
+  afterwards has a new id, which its child-keyed check already catches.
+
 - v0.5.296 — Test: closes the two coverage gaps NEXT_STEPS C15 left after v0.5.294.
   (1) The Foods tab's pull-to-refresh (`onRefresh`). v0.5.294 put this down to jsdom having
   no pull gesture, but the real obstacle is that FlashList under jsdom never renders a

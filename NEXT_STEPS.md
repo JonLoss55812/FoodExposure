@@ -1,6 +1,6 @@
 # NEXT_STEPS.md
 
-Reviewed at: v0.5.296. 1311 tests pass across 77 suites. `npx tsc --noEmit` and
+Reviewed at: v0.5.297. 1312 tests pass across 77 suites. `npx tsc --noEmit` and
 `npx tsc --noEmit --noUnusedLocals` are both clean.
 
 This file lists only **open** work. At v0.5.240 it was cut from a 72 KB session log, which
@@ -124,12 +124,6 @@ on an item, because this file has lagged behind the code before.
     reasoning, but nothing tests it. Add a guard only if a device run shows the wrong
     child's data (v0.5.268). Checked again at v0.5.281: a superseded load reads
     `selectedChildId` from the store *after* its first await, so it loads the new child too.
-
-15. **Progress and the dashboard key their load-failure state on the child only.** Foods
-    now keys on the family too (v0.5.295). Progress reads are family-scoped through a join
-    on `children`, so with no child selected on both sides of a family switch a failed
-    read could keep the old family's numbers. Not changed: sign-out normally unmounts the
-    tabs, and no session has seen it. Copy the `loadedFamilyId` pattern if a device run does.
 
 ### Caveats for future callers
 

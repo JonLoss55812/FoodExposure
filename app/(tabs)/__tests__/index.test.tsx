@@ -324,6 +324,28 @@ describe('DashboardScreen', () => {
     expect(screen.getByText(/Couldn't load this child's activity/)).toBeTruthy();
   });
 
+  // The chips are the family's children, so a failed load after a family
+  // change must not leave the previous family's children selectable under the
+  // new family (NEXT_STEPS C15).
+  it("does not show the previous family's children when the new family's load fails", async () => {
+    queueLoad({});
+    renderScreen();
+    await waitFor(() => expect(screen.getByLabelText('Select Emma')).toBeTruthy());
+
+    mockDb.failReads(new Error('db down'));
+    act(() => {
+      useAuthStore.getState().login({
+        userId: 'user-2',
+        familyId: 'fam-2',
+        email: 'bo@tonguetutor.app',
+        displayName: 'Bo',
+      });
+    });
+
+    await waitFor(() => expect(screen.getByText("Couldn't Load Your Family")).toBeTruthy());
+    expect(screen.queryByLabelText('Select Emma')).toBeNull();
+  });
+
   // A failed refresh for the same child keeps that child's (still correct)
   // numbers rather than replacing them with an error card (NEXT_STEPS C14).
   it("keeps the child's numbers when a refresh for the same child fails", async () => {

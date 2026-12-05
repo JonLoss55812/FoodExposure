@@ -46,6 +46,9 @@ export default function DashboardScreen() {
   // load for a newly selected child would otherwise leave the previous child's
   // counts and named activity cards under the new child's chip.
   const [loadedChildId, setLoadedChildId] = useState<string | null>(null);
+  // Whose children the chips are. A failed load after a family change would
+  // otherwise leave the previous family's children selectable (C15).
+  const [loadedFamilyId, setLoadedFamilyId] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
 
   const loadData = useCallback(async () => {
@@ -57,6 +60,7 @@ export default function DashboardScreen() {
       const kids = await db.select().from(schema.children)
         .where(eq(schema.children.familyId, familyId));
       setChildrenList(kids);
+      setLoadedFamilyId(familyId);
 
       ensureSelection(kids);
       const childId = useChildStore.getState().selectedChildId;
@@ -157,6 +161,7 @@ export default function DashboardScreen() {
   // A failed refresh for the same child keeps that child's (still correct)
   // numbers; only numbers belonging to a different child are withheld.
   const showsOtherChildsData = loadFailed && loadedChildId !== selectedChildId;
+  const shownChildren = loadFailed && loadedFamilyId !== familyId ? [] : childrenList;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -175,12 +180,12 @@ export default function DashboardScreen() {
 
       {/* Child Selector */}
       <ChildSelector
-        children={childrenList.map((c) => ({ id: c.id, name: c.name, avatarEmoji: c.avatarEmoji }))}
+        children={shownChildren.map((c) => ({ id: c.id, name: c.name, avatarEmoji: c.avatarEmoji }))}
         selectedId={selectedChildId}
         onSelect={selectChild}
       />
 
-      {childrenList.length === 0 && loadFailed ? (
+      {shownChildren.length === 0 && loadFailed ? (
         // The children read itself failed (with no children there is no later
         // read to fail), so "Add Your First Child" would be a guess, and one
         // that invites re-adding a child who already exists.
@@ -191,7 +196,7 @@ export default function DashboardScreen() {
           actionLabel="Try Again"
           onAction={loadData}
         />
-      ) : childrenList.length === 0 ? (
+      ) : shownChildren.length === 0 ? (
         <EmptyState
           icon="👶"
           title="Add Your First Child"
