@@ -17,6 +17,7 @@ import type { FoodCategory, ExposureStage } from '@/src/lib/constants';
 import { partitionSafeFoods, getEmptyStateKind, buildFoodsWithStats, filterFoods, findDuplicateFoodGroups } from '@/src/lib/food-partition';
 import { describeMergeOutcome, mergeFoods } from '@/src/lib/merge-foods';
 import { createInFlightLatch } from '@/src/lib/in-flight';
+import { useScopedLoad } from '@/src/lib/use-scoped-load';
 
 // A render error here stays inside this screen, keeping the navigator (tab bar,
 // modal dismiss) usable; see app/__tests__/route-error-boundaries.test.tsx.
@@ -38,58 +39,47 @@ export default function FoodsScreen() {
   const [foods, setFoods] = useState<FoodWithStats[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<FoodCategory | 'all'>('all');
-  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const hasLoadedRef = useRef(false);
-  // Whose counts are on screen (`undefined` until a load succeeds; `null` is a
-  // real value, no child selected) and whether the last load failed. The
-  // cards never name the child, so a failed load after a switch would pass
-  // the previous child's counts off as this child's — the v0.5.282 rule.
-  const [loadedChildId, setLoadedChildId] = useState<string | null | undefined>(undefined);
-  // The foods themselves are the family's, so a failed load after a family
-  // change must not keep the old family's library either — even when the
-  // selected child (say, none) is the same on both sides of the switch.
-  const [loadedFamilyId, setLoadedFamilyId] = useState<string | undefined>(undefined);
-  const [loadFailed, setLoadFailed] = useState(false);
   const mergeLatch = useRef(createInFlightLatch()).current;
 
-  const loadFoods = useCallback(async () => {
-    if (!familyId) return;
+  const fetchFoods = useCallback(async () => {
+    if (!familyId) return; // narrows; `enabled` gates the call
+    // Load all foods
+    const allFoods = await db.select().from(schema.foods)
+      .where(eq(schema.foods.familyId, familyId))
+      .orderBy(asc(schema.foods.name));
 
-    if (!hasLoadedRef.current) setLoading(true);
-    try {
-      // Load all foods
-      const allFoods = await db.select().from(schema.foods)
-        .where(eq(schema.foods.familyId, familyId))
-        .orderBy(asc(schema.foods.name));
+    // Load ALL exposures for selected child in one query. Project only the
+    // two columns buildFoodsWithStats reads: this is the child's whole
+    // history, and materialising every column (notes, two timestamps…) of
+    // every row made this read ~3x slower (measured v0.5.209).
+    let allExposures: { foodId: string; stage: string }[] = [];
+    if (selectedChildId) {
+      allExposures = await db.select({
+        foodId: schema.exposures.foodId,
+        stage: schema.exposures.stage,
+      })
+        .from(schema.exposures)
+        .where(eq(schema.exposures.childId, selectedChildId));
+    }
 
-      // Load ALL exposures for selected child in one query. Project only the
-      // two columns buildFoodsWithStats reads: this is the child's whole
-      // history, and materialising every column (notes, two timestamps…) of
-      // every row made this read ~3x slower (measured v0.5.209).
-      let allExposures: { foodId: string; stage: string }[] = [];
-      if (selectedChildId) {
-        allExposures = await db.select({
-          foodId: schema.exposures.foodId,
-          stage: schema.exposures.stage,
-        })
-          .from(schema.exposures)
-          .where(eq(schema.exposures.childId, selectedChildId));
-      }
+    setFoods(buildFoodsWithStats(allFoods, allExposures));
+  }, [familyId, selectedChildId]);
 
-      setFoods(buildFoodsWithStats(allFoods, allExposures));
-      setLoadedChildId(selectedChildId);
-      setLoadedFamilyId(familyId);
-      setLoadFailed(false);
-    } catch (err) {
-      setLoadFailed(true);
+  // The cards never name the child, so a failed load after a switch would
+  // pass the previous child's counts off as this child's — the v0.5.282 rule.
+  // The foods themselves are the family's, so the family is in the scope too:
+  // a failed load after a family change must not keep the old library, even
+  // when the selected child (say, none) is the same on both sides.
+  const { loading, failedForScope, reload: loadFoods } = useScopedLoad({
+    scope: [familyId, selectedChildId],
+    enabled: Boolean(familyId),
+    load: fetchFoods,
+    onError: (err) => {
       console.error('Failed to load foods:', err);
       Alert.alert('Error', 'Failed to load foods. Please try again.');
-    } finally {
-      hasLoadedRef.current = true;
-      setLoading(false);
-    }
-  }, [familyId, selectedChildId]);
+    },
+  });
 
   useFocusEffect(
     useCallback(() => {
@@ -278,7 +268,7 @@ export default function FoodsScreen() {
         // A failed refresh for the same child and family keeps its (still
         // correct) list. With nothing of theirs to show, say the read failed
         // rather than "No Foods Yet", which would invite re-adding the library.
-        if (loadFailed && (loadedChildId !== selectedChildId || loadedFamilyId !== familyId)) {
+        if (failedForScope) {
           return (
             <EmptyState
               icon="⚠️"

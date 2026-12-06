@@ -5,6 +5,16 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.300 — Refactor: the Foods tab loads through `useScopedLoad` (NEXT_STEPS C16, second
+  screen after Progress in v0.5.299). It drops `loading`, `hasLoadedRef`,
+  `loadedChildId`, `loadedFamilyId` and `loadFailed` for `scope: [familyId,
+  selectedChildId]`, which is the two-key comparison the screen made by hand. The 47 foods
+  tests passed unchanged, and they catch these mutations of the wiring: dropping either
+  scope key (1 failure each), ignoring `failedForScope` (4), and dropping the error Alert (2).
+  One unreachable path changes: on a first mount with no `familyId`, the old early return
+  left the spinner up forever, and `enabled: false` now settles it to the empty state.
+  The tab layout only renders with a family, and sign-out navigates away, so no user
+  sees either.
 - v0.5.299 — Refactor: add `useScopedLoad` (`src/lib/use-scoped-load.ts`) and move the
   Progress tab onto it (NEXT_STEPS C16, critique-2026-12-04 #1). Seven screens each kept
   their own `loading` / `hasLoadedRef` / `loaded{Child,Family}Id` / `loadFailed` copy of
