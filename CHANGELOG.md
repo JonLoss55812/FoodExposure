@@ -5,6 +5,22 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.299 — Refactor: add `useScopedLoad` (`src/lib/use-scoped-load.ts`) and move the
+  Progress tab onto it (NEXT_STEPS C16, critique-2026-12-04 #1). Seven screens each kept
+  their own `loading` / `hasLoadedRef` / `loaded{Child,Family}Id` / `loadFailed` copy of
+  the v0.5.282 rule. The hook owns that state: `scope` lists what the data belongs to,
+  `failedForScope` is true only when the last load failed and what is on screen was
+  loaded for a different scope, and `loading` shows the spinner only until the first load
+  settles. The scope is captured when a load starts, so a read that resolves after a
+  switch is recorded as the old scope's. `onError` is read through a ref, so an inline
+  arrow does not change `reload` and re-run `useFocusEffect` every render. Progress now
+  scopes on `[familyId, selectedChildId]` (it compared only the child before; a child
+  has one family, so this changes nothing visible). The 16 progress tests passed
+  unchanged. The 11 hook tests catch: comparing no scope (1 failure), recording the wrong
+  scope (1), reading the scope after the await (2), always showing the spinner (1),
+  dropping `onError` (1), depending on `onError` (1), not clearing the failure on success
+  (1), ignoring `enabled` (1), and keying on the last scope entry only (1). Dropping
+  Progress's scope to `[familyId]` fails 1 progress test, and ignoring `failedForScope` fails 3.
 - v0.5.298 — Refactor: the four food-detail row editors (stage, rating, notes, date) share
   one write path, `saveExposureField` in `app/food/[id].tsx` (critique-2026-12-04 #2, the
   cheap cut ahead of NEXT_STEPS C1). Each handler copied the same steps: set `saving`,

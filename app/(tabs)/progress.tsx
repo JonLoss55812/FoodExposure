@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from 'react';
+import { useState, useCallback } from 'react';
 import { View, Text, ScrollView, ActivityIndicator, Alert, RefreshControl } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
@@ -12,6 +12,7 @@ import { useChildStore } from '@/src/stores/child-store';
 import { STAGE_ORDER, STAGE_CONFIG, FOOD_CATEGORIES, CATEGORY_CONFIG } from '@/src/lib/constants';
 import { useSettingsStore } from '@/src/stores/settings-store';
 import { getFeedingProfileConfig, getThresholdForProfile } from '@/src/lib/thresholds';
+import { useScopedLoad } from '@/src/lib/use-scoped-load';
 import { calcProgressStats, getEncouragementMessage, type ProgressStats } from '@/src/lib/progress-stats';
 
 // A render error here stays inside this screen, keeping the navigator (tab bar,
@@ -37,55 +38,43 @@ export default function ProgressScreen() {
   const { selectedChildId } = useChildStore();
   const { feedingProfile } = useSettingsStore();
   const [stats, setStats] = useState<ProgressStats>(EMPTY_STATS);
-  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const hasLoadedRef = useRef(false);
-  // Whose stats are on screen, and whether the last load failed. This screen
-  // never names the child, so a failed load after a switch would otherwise
-  // pass the previous child's stats off as the new child's.
-  const [loadedChildId, setLoadedChildId] = useState<string | null>(null);
-  const [loadFailed, setLoadFailed] = useState(false);
 
-  const loadStats = useCallback(async () => {
-    if (!familyId || !selectedChildId) {
-      hasLoadedRef.current = true;
-      setLoading(false);
-      return;
-    }
+  const fetchStats = useCallback(async () => {
+    if (!familyId || !selectedChildId) return; // narrows; `enabled` gates the call
+    const allFoods = await db.select().from(schema.foods)
+      .where(eq(schema.foods.familyId, familyId));
 
-    if (!hasLoadedRef.current) setLoading(true);
-    try {
-      const allFoods = await db.select().from(schema.foods)
-        .where(eq(schema.foods.familyId, familyId));
+    // Scoped through the child's family, not the id alone: the persisted
+    // selection is never repaired on this screen, so a stale id from a
+    // previous sign-in must read as an empty history, not another family's.
+    const allExposures = await db.select({
+      foodId: schema.exposures.foodId,
+      stage: schema.exposures.stage,
+      rating: schema.exposures.rating,
+      occurredAt: schema.exposures.occurredAt,
+    })
+      .from(schema.exposures)
+      .innerJoin(schema.children, eq(schema.exposures.childId, schema.children.id))
+      .where(and(
+        eq(schema.exposures.childId, selectedChildId),
+        eq(schema.children.familyId, familyId)
+      ));
 
-      // Scoped through the child's family, not the id alone: the persisted
-      // selection is never repaired on this screen, so a stale id from a
-      // previous sign-in must read as an empty history, not another family's.
-      const allExposures = await db.select({
-        foodId: schema.exposures.foodId,
-        stage: schema.exposures.stage,
-        rating: schema.exposures.rating,
-        occurredAt: schema.exposures.occurredAt,
-      })
-        .from(schema.exposures)
-        .innerJoin(schema.children, eq(schema.exposures.childId, schema.children.id))
-        .where(and(
-          eq(schema.exposures.childId, selectedChildId),
-          eq(schema.children.familyId, familyId)
-        ));
+    setStats(calcProgressStats(allFoods, allExposures, feedingProfile));
+  }, [familyId, selectedChildId, feedingProfile]);
 
-      setStats(calcProgressStats(allFoods, allExposures, feedingProfile));
-      setLoadedChildId(selectedChildId);
-      setLoadFailed(false);
-    } catch (err) {
-      setLoadFailed(true);
+  // This screen never names the child, so a failed load after a switch would
+  // otherwise pass the previous child's stats off as the new child's.
+  const { loading, failedForScope, reload: loadStats } = useScopedLoad({
+    scope: [familyId, selectedChildId],
+    enabled: Boolean(familyId && selectedChildId),
+    load: fetchStats,
+    onError: (err) => {
       console.error('Failed to load progress stats:', err);
       Alert.alert('Error', 'Failed to load progress data. Please try again.');
-    } finally {
-      hasLoadedRef.current = true;
-      setLoading(false);
-    }
-  }, [familyId, selectedChildId, feedingProfile]);
+    },
+  });
 
   useFocusEffect(
     useCallback(() => {
@@ -118,7 +107,7 @@ export default function ProgressScreen() {
   // A failed refresh for the same child keeps its (still correct) stats. With
   // no stats of this child's to show, say the read failed rather than falling
   // through to "No Progress Yet", which would claim there are no exposures.
-  if (loadFailed && loadedChildId !== selectedChildId) {
+  if (failedForScope) {
     return (
       <SafeAreaView style={styles.container}>
         <EmptyState
