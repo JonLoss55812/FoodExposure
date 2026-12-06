@@ -1,6 +1,6 @@
 # NEXT_STEPS.md
 
-Reviewed at: v0.5.298. 1312 tests pass across 77 suites. `npx tsc --noEmit` and
+Reviewed at: v0.5.300. 1323 tests pass across 78 suites. `npx tsc --noEmit` and
 `npx tsc --noEmit --noUnusedLocals` are both clean.
 
 This file lists only **open** work. At v0.5.240 it was cut from a 72 KB session log, which
@@ -129,13 +129,15 @@ on an item, because this file has lagged behind the code before.
     child's data (v0.5.268). Checked again at v0.5.281: a superseded load reads
     `selectedChildId` from the store *after* its first await, so it loads the new child too.
 
-16. **The load-failure state is copied into seven screens** (critique-2026-12-04 #1):
-    `loading`, `hasLoadedRef`, `loaded{Child,Family}Id` and `loadFailed`, each keyed a
-    little differently. A `useScopedLoad({ scope: [familyId, childId], load })` hook would
-    make a new screen follow the v0.5.282 rule by default. Migrate one screen per commit,
-    starting with Progress. The existing load-failure tests are the safety net. The dashboard
-    is the awkward one, because its children list and its per-child numbers are stale under
-    different keys (v0.5.297).
+16. **Five screens still hand-copy the load-failure state** (critique-2026-12-04 #1):
+    Log, Settings, food detail, Edit Child and the dashboard. `useScopedLoad`
+    (`src/lib/use-scoped-load.ts`, v0.5.299) owns it now, and Progress (v0.5.299) and
+    Foods (v0.5.300) use it. Migrate one screen per commit; the existing load-failure
+    tests are the safety net. Pass `load` through `useCallback` (it is a `reload` dep).
+    `enabled: false` settles the spinner, so check what a screen's old early return did
+    with `loading` before mapping it to `enabled`. Edit Child has a `cancelled` flag the
+    hook does not model, and the dashboard's children list and per-child numbers are
+    stale under different keys (v0.5.297), so it may need two hook calls or stay as it is.
 
 ### Caveats for future callers
 
@@ -149,7 +151,8 @@ on an item, because this file has lagged behind the code before.
   `foods.test.tsx` does (v0.5.296).
 
 - The load-failure rule (v0.5.282: a failed read must not render an empty or not-found
-  state, nor keep another child's/family's data) now covers the dashboard, Foods,
+  state, nor keep another child's/family's data). A new screen should get it from
+  `useScopedLoad` (v0.5.299). The rule covers the dashboard, Foods,
   Progress, Log, Settings, food detail and Edit Child (v0.5.289–v0.5.290). A new screen
   that reads must follow it. Audited at v0.5.292 and left as they are:
   `app/(tabs)/_layout.tsx`'s selection repair read only logs on failure, which is enough
