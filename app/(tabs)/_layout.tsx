@@ -8,6 +8,18 @@ import * as schema from '@/src/db/schema';
 import { useAuthStore } from '@/src/stores/auth-store';
 import { useChildStore } from '@/src/stores/child-store';
 
+// `title` is what assistive tech announces. With `tabBarShowLabel: false` the
+// navigator still builds each tab's accessible name from `options.title`,
+// falling back to the route name — so VoiceOver read the first tab as
+// "index, tab, 1 of 5". The same title feeds the visible label below.
+const TABS = [
+  { name: 'index', title: 'Home', icon: '🏠' },
+  { name: 'log', title: 'Log', icon: '➕' },
+  { name: 'foods', title: 'Foods', icon: '🍽️' },
+  { name: 'progress', title: 'Progress', icon: '📊' },
+  { name: 'settings', title: 'Settings', icon: '⚙️' },
+] as const;
+
 function TabIcon({ icon, label, focused }: { icon: string; label: string; focused: boolean }) {
   // Read from the theme rather than hardcoding: these labels sit on
   // `tabBar`, which is white in light mode and #1E293B in dark, and at 10px
@@ -17,7 +29,15 @@ function TabIcon({ icon, label, focused }: { icon: string; label: string; focuse
   const { theme } = useUnistyles();
   return (
     <View style={{ alignItems: 'center', justifyContent: 'center', paddingTop: 4 }}>
-      <Text style={{ fontSize: 22 }}>{icon}</Text>
+      {/* Decorative: the label beside it carries the name. */}
+      <Text
+        style={{ fontSize: 22 }}
+        aria-hidden
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        {icon}
+      </Text>
       <Text
         style={{
           fontSize: 10,
@@ -77,36 +97,16 @@ export default function TabLayout() {
         },
       }}
     >
-      <Tabs.Screen
-        name="index"
-        options={{
-          tabBarIcon: ({ focused }) => <TabIcon icon="🏠" label="Home" focused={focused} />,
-        }}
-      />
-      <Tabs.Screen
-        name="log"
-        options={{
-          tabBarIcon: ({ focused }) => <TabIcon icon="➕" label="Log" focused={focused} />,
-        }}
-      />
-      <Tabs.Screen
-        name="foods"
-        options={{
-          tabBarIcon: ({ focused }) => <TabIcon icon="🍽️" label="Foods" focused={focused} />,
-        }}
-      />
-      <Tabs.Screen
-        name="progress"
-        options={{
-          tabBarIcon: ({ focused }) => <TabIcon icon="📊" label="Progress" focused={focused} />,
-        }}
-      />
-      <Tabs.Screen
-        name="settings"
-        options={{
-          tabBarIcon: ({ focused }) => <TabIcon icon="⚙️" label="Settings" focused={focused} />,
-        }}
-      />
+      {TABS.map((tab) => (
+        <Tabs.Screen
+          key={tab.name}
+          name={tab.name}
+          options={{
+            title: tab.title,
+            tabBarIcon: ({ focused }) => <TabIcon icon={tab.icon} label={tab.title} focused={focused} />,
+          }}
+        />
+      ))}
     </Tabs>
   );
 }

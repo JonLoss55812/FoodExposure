@@ -5,6 +5,14 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.301 — A11y: the tab bar announced route names. `tabBarShowLabel: false` hides the
+  navigator's text label, but React Navigation still builds each tab's accessible name
+  from `options.title`, falling back to the route name, and no screen set a title. On iOS,
+  VoiceOver read the first tab as "index, tab, 1 of 5". The five tabs now come from one
+  `TABS` list whose `title` feeds both `options.title` and the visible label under the
+  icon, so the two cannot drift. The emoji icon is hidden from assistive tech, because the
+  label beside it already names the tab (TalkBack read "house Home"). +2 tests in
+  `layout-tab-names.test.tsx`. Removing the `title` option fails both.
 - v0.5.300 — Refactor: the Foods tab loads through `useScopedLoad` (NEXT_STEPS C16, second
   screen after Progress in v0.5.299). It drops `loading`, `hasLoadedRef`,
   `loadedChildId`, `loadedFamilyId` and `loadFailed` for `scope: [familyId,
