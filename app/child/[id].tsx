@@ -79,7 +79,7 @@ export default function ChildDetailScreen() {
   if (loading) {
     return (
       <View style={styles.centered}>
-        <ActivityIndicator size="large" color={theme.colors.primary} />
+        <ActivityIndicator size="large" color={theme.colors.primary} accessibilityLabel="Loading" />
       </View>
     );
   }

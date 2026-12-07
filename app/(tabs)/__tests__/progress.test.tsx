@@ -152,6 +152,16 @@ describe('ProgressScreen', () => {
     expect(statValue('This Week')).toBe('3');
   });
 
+  it('names the loading spinner for screen readers until the first read lands', async () => {
+    queueLoad([food({ id: 'food-1', name: 'Apple' })], [exposure({ id: 'e1', foodId: 'food-1' })]);
+    renderScreen();
+
+    // Before the reads resolve: a named progressbar, not a silent one.
+    expect(screen.getByRole('progressbar', { name: 'Loading' })).toBeTruthy();
+    await waitFor(() => expect(screen.getByText('Total Exposures')).toBeTruthy());
+    expect(screen.queryByRole('progressbar', { name: 'Loading' })).toBeNull();
+  });
+
   it('shows the Select a Child empty state and issues no queries', async () => {
     useChildStore.getState().clear();
     renderScreen();

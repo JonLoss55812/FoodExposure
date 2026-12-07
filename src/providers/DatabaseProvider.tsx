@@ -82,7 +82,7 @@ export function DatabaseProvider({ children }: { children: ReactNode }) {
           backgroundColor: theme.colors.background,
         }}
       >
-        <ActivityIndicator size="large" color={theme.colors.primary} />
+        <ActivityIndicator size="large" color={theme.colors.primary} accessibilityLabel="Loading" />
       </View>
     );
   }

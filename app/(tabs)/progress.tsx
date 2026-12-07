@@ -85,7 +85,7 @@ export default function ProgressScreen() {
   if (loading) {
     return (
       <SafeAreaView style={styles.container}>
-        <ActivityIndicator size="large" color={theme.colors.primary} style={{ flex: 1 }} />
+        <ActivityIndicator size="large" color={theme.colors.primary} accessibilityLabel="Loading" style={{ flex: 1 }} />
       </SafeAreaView>
     );
   }

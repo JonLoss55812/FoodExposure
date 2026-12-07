@@ -731,7 +731,7 @@ export default function FoodDetailScreen() {
   if (loading) {
     return (
       <View style={[styles.container, styles.centered]}>
-        <ActivityIndicator size="large" color={theme.colors.primary} />
+        <ActivityIndicator size="large" color={theme.colors.primary} accessibilityLabel="Loading" />
       </View>
     );
   }

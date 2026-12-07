@@ -5,6 +5,14 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.302 — A11y: the six full-screen loading spinners (Dashboard, Foods, Progress, food
+  detail, edit child, and the `DatabaseProvider` boot screen) had no accessible name. A bare
+  `ActivityIndicator` is an unnamed progressbar, so a screen reader said "progress bar" and
+  nothing about what was happening. Each now has `accessibilityLabel="Loading"`. The
+  in-button spinner is unchanged, because `Button` already marks itself busy and keeps its
+  label. +2 tests (DatabaseProvider, Progress), which find the spinner by role and name.
+  Removing the label at either site fails its test. The other four sites are the same
+  one-prop change with no test of their own.
 - v0.5.301 — A11y: the tab bar announced route names. `tabBarShowLabel: false` hides the
   navigator's text label, but React Navigation still builds each tab's accessible name
   from `options.title`, falling back to the route name, and no screen set a title. On iOS,

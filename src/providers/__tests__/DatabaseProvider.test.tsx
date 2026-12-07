@@ -166,4 +166,13 @@ describe('DatabaseProvider', () => {
       setMockTheme('light');
     }
   });
+
+  it('names its spinner for screen readers while the migrations run', async () => {
+    // A bare ActivityIndicator is an unnamed progressbar: assistive tech says
+    // "progress bar" and nothing about what is happening.
+    mockExecAsync.mockReturnValue(new Promise(() => {}));
+    const { getByRole, queryByText } = await renderProvider();
+    expect(getByRole('progressbar', { name: 'Loading' })).toBeTruthy();
+    expect(queryByText('App content')).toBeNull();
+  });
 });
