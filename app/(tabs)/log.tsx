@@ -16,6 +16,7 @@ import { exposureSchema, type ExposureFormData } from '@/src/lib/validation';
 import { generateId, isBeforeDateOfBirth, resolveOccurredAt } from '@/src/lib/utils';
 import { resolveSelectedFoodId } from '@/src/lib/food-partition';
 import { createInFlightLatch } from '@/src/lib/in-flight';
+import { useScopedLoad } from '@/src/lib/use-scoped-load';
 import { STAGE_CONFIG, MEAL_TYPES, TEMPERATURES, TEXTURES, SETTINGS } from '@/src/lib/constants';
 
 // A render error here stays inside this screen, keeping the navigator (tab bar,
@@ -31,13 +32,6 @@ export default function LogExposureScreen() {
   const [foodsList, setFoodsList] = useState<(typeof schema.foods.$inferSelect)[]>([]);
   const [showDetails, setShowDetails] = useState(false);
   const [saving, setSaving] = useState(false);
-  // Whose children and foods are on screen (`undefined` until a load
-  // succeeds) and whether the last load failed — the v0.5.282 rule. With
-  // nothing of this family's loaded, the empty food row would say "No foods
-  // yet", and after a family switch the old chips could log another family's
-  // food, so the form is replaced by an error instead.
-  const [loadedFamilyId, setLoadedFamilyId] = useState<string | undefined>(undefined);
-  const [loadFailed, setLoadFailed] = useState(false);
   // Synchronous re-entry guard: a double-tap on Save would otherwise insert
   // the same exposure twice, double-counting it toward the acceptance
   // threshold that is the app's core clinical metric.
@@ -75,30 +69,36 @@ export default function LogExposureScreen() {
     if (selectedChildId) clearErrors('childId');
   }, [selectedChildId, setValue, clearErrors]);
 
-  const loadData = useCallback(async () => {
-    if (!familyId) return;
-    try {
-      const kids = await db.select().from(schema.children).where(eq(schema.children.familyId, familyId));
-      setChildrenList(kids);
-      // The store's selection is persisted and may name a child outside this
-      // family (shared device, previous sign-in). Repair it against the list
-      // just read, as the dashboard does, so Save can never log this family's
-      // food into another family's history. The effect above syncs the form.
-      ensureSelection(kids);
-      const allFoods = await db.select().from(schema.foods).where(eq(schema.foods.familyId, familyId)).orderBy(asc(schema.foods.name));
-      setFoodsList(allFoods);
-      // A food selected before the reload may no longer exist (added then
-      // deleted elsewhere). The form outlives the list, so repair the
-      // selection here rather than letting Save insert an orphan exposure.
-      setValue('foodId', resolveSelectedFoodId(allFoods, getValues('foodId')));
-      setLoadedFamilyId(familyId);
-      setLoadFailed(false);
-    } catch (err) {
-      setLoadFailed(true);
+  const fetchData = useCallback(async () => {
+    if (!familyId) return; // narrows; `enabled` gates the call
+    const kids = await db.select().from(schema.children).where(eq(schema.children.familyId, familyId));
+    setChildrenList(kids);
+    // The store's selection is persisted and may name a child outside this
+    // family (shared device, previous sign-in). Repair it against the list
+    // just read, as the dashboard does, so Save can never log this family's
+    // food into another family's history. The effect above syncs the form.
+    ensureSelection(kids);
+    const allFoods = await db.select().from(schema.foods).where(eq(schema.foods.familyId, familyId)).orderBy(asc(schema.foods.name));
+    setFoodsList(allFoods);
+    // A food selected before the reload may no longer exist (added then
+    // deleted elsewhere). The form outlives the list, so repair the
+    // selection here rather than letting Save insert an orphan exposure.
+    setValue('foodId', resolveSelectedFoodId(allFoods, getValues('foodId')));
+  }, [familyId, setValue, getValues, ensureSelection]);
+
+  // The v0.5.282 rule: with nothing of this family's loaded, the empty food
+  // row would say "No foods yet", and after a family switch the old chips
+  // could log another family's food, so the form is replaced by an error.
+  // The form never showed a spinner, so the hook's `loading` goes unused.
+  const { failedForScope, reload: loadData } = useScopedLoad({
+    scope: [familyId],
+    enabled: Boolean(familyId),
+    load: fetchData,
+    onError: (err) => {
       console.error('Failed to load log data:', err);
       Alert.alert('Error', 'Failed to load data. Please try again.');
-    }
-  }, [familyId, setValue, getValues, ensureSelection]);
+    },
+  });
 
   // Reload on focus, not just on mount: the form's own "+ Add New" link pushes
   // the Add Food screen, and returning to a chip row that does not contain the
@@ -166,7 +166,7 @@ export default function LogExposureScreen() {
   );
 
   // A failed refresh for the same family keeps its (still correct) form.
-  if (loadFailed && loadedFamilyId !== familyId) {
+  if (failedForScope) {
     return (
       <SafeAreaView style={styles.container}>
         <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content}>

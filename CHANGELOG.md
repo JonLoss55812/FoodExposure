@@ -5,6 +5,12 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.303 — Refactor: the Log tab moves onto `useScopedLoad` (NEXT_STEPS C16), the third
+  screen after Progress and Foods. Its hand-copied `loadedFamilyId`/`loadFailed` pair is now
+  `scope: [familyId]`, with `enabled: Boolean(familyId)` matching the old early return. The
+  form never showed a spinner, so the hook's `loading` is left unused rather than adding one.
+  The 32 log tests pass unchanged. They catch ignoring `failedForScope` (3 fail), dropping
+  `familyId` from the scope (1 fails) and dropping the error Alert (2 fail).
 - v0.5.302 — A11y: the six full-screen loading spinners (Dashboard, Foods, Progress, food
   detail, edit child, and the `DatabaseProvider` boot screen) had no accessible name. A bare
   `ActivityIndicator` is an unnamed progressbar, so a screen reader said "progress bar" and
