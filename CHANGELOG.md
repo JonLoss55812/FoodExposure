@@ -5,6 +5,13 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.304 — Refactor: the Settings tab moves onto `useScopedLoad` (NEXT_STEPS C16), the
+  fourth screen. Its `loadedFamilyId`/`loadFailed` pair is now `scope: [familyId]`. The hook
+  stays enabled with no family: the old code recorded the scope and cleared the failure on
+  that path, and a resolving `load` that sets an empty list does the same, whereas
+  `enabled: false` would not. Settings renders its other rows while children load, so
+  `loading` is unused. The 43 settings tests pass unchanged. They catch ignoring
+  `failedForScope` (3 fail) and dropping `familyId` from the scope (1 fails).
 - v0.5.303 — Refactor: the Log tab moves onto `useScopedLoad` (NEXT_STEPS C16), the third
   screen after Progress and Foods. Its hand-copied `loadedFamilyId`/`loadFailed` pair is now
   `scope: [familyId]`, with `enabled: Boolean(familyId)` matching the old early return. The

@@ -15,6 +15,7 @@ import { APP_VERSION } from '@/src/lib/constants';
 import { exportChildData } from '@/src/lib/export';
 import { deleteChildCascade } from '@/src/lib/cascade-delete';
 import { createInFlightLatch } from '@/src/lib/in-flight';
+import { useScopedLoad } from '@/src/lib/use-scoped-load';
 import { childSchema } from '@/src/lib/validation';
 
 // A render error here stays inside this screen, keeping the navigator (tab bar,
@@ -42,38 +43,34 @@ export default function SettingsScreen() {
   const deleteChildLatch = useRef(createInFlightLatch()).current;
   const renameChildLatch = useRef(createInFlightLatch()).current;
 
-  // Whose children are listed (`undefined` until a read succeeds) and whether
-  // the last read failed. An empty card reads as "no children yet" and invites
-  // re-adding one; after a family switch it would list the previous family's.
-  const [loadedFamilyId, setLoadedFamilyId] = useState<string | null | undefined>(undefined);
-  const [loadFailed, setLoadFailed] = useState(false);
-
-  const loadChildren = useCallback(async () => {
+  const fetchChildren = useCallback(async () => {
+    // Signed out of a family: an empty list is the correct one, so this
+    // resolves (recording the scope) rather than gating the hook off.
     if (!familyId) {
       setChildrenList([]);
-      setLoadedFamilyId(familyId);
-      setLoadFailed(false);
       return;
     }
-    try {
-      const rows = await db
-        .select({
-          id: schema.children.id,
-          name: schema.children.name,
-          avatarEmoji: schema.children.avatarEmoji,
-          dateOfBirth: schema.children.dateOfBirth,
-          notes: schema.children.notes,
-        })
-        .from(schema.children)
-        .where(eq(schema.children.familyId, familyId));
-      setChildrenList(rows);
-      setLoadedFamilyId(familyId);
-      setLoadFailed(false);
-    } catch (err) {
-      setLoadFailed(true);
-      console.error('Failed to load children:', err);
-    }
+    const rows = await db
+      .select({
+        id: schema.children.id,
+        name: schema.children.name,
+        avatarEmoji: schema.children.avatarEmoji,
+        dateOfBirth: schema.children.dateOfBirth,
+        notes: schema.children.notes,
+      })
+      .from(schema.children)
+      .where(eq(schema.children.familyId, familyId));
+    setChildrenList(rows);
   }, [familyId]);
+
+  // An empty card reads as "no children yet" and invites re-adding one; after
+  // a family switch it would list the previous family's. Settings shows the
+  // rest of its rows while children load, so the hook's `loading` goes unused.
+  const { failedForScope, reload: loadChildren } = useScopedLoad({
+    scope: [familyId],
+    load: fetchChildren,
+    onError: (err) => console.error('Failed to load children:', err),
+  });
 
   useFocusEffect(
     useCallback(() => {
@@ -253,7 +250,7 @@ export default function SettingsScreen() {
         <Text style={styles.sectionTitle}>Family</Text>
         <View style={styles.card}>
           {/* A failed refresh for the same family keeps its (still correct) list. */}
-          {loadFailed && loadedFamilyId !== familyId ? (
+          {failedForScope ? (
             <>
               <Pressable
                 style={styles.row}
