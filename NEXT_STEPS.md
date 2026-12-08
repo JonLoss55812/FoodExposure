@@ -1,6 +1,6 @@
 # NEXT_STEPS.md
 
-Reviewed at: v0.5.300. 1327 tests pass across 79 suites (v0.5.302). `npx tsc --noEmit` and
+Reviewed at: v0.5.304. 1327 tests pass across 79 suites (v0.5.304). `npx tsc --noEmit` and
 `npx tsc --noEmit --noUnusedLocals` are both clean.
 
 This file lists only **open** work. At v0.5.240 it was cut from a 72 KB session log, which
@@ -129,15 +129,17 @@ on an item, because this file has lagged behind the code before.
     child's data (v0.5.268). Checked again at v0.5.281: a superseded load reads
     `selectedChildId` from the store *after* its first await, so it loads the new child too.
 
-16. **Five screens still hand-copy the load-failure state** (critique-2026-12-04 #1):
-    Log, Settings, food detail, Edit Child and the dashboard. `useScopedLoad`
-    (`src/lib/use-scoped-load.ts`, v0.5.299) owns it now, and Progress (v0.5.299) and
-    Foods (v0.5.300) use it. Migrate one screen per commit; the existing load-failure
-    tests are the safety net. Pass `load` through `useCallback` (it is a `reload` dep).
-    `enabled: false` settles the spinner, so check what a screen's old early return did
-    with `loading` before mapping it to `enabled`. Edit Child has a `cancelled` flag the
-    hook does not model, and the dashboard's children list and per-child numbers are
-    stale under different keys (v0.5.297), so it may need two hook calls or stay as it is.
+16. **Three screens still hand-copy the load-failure state** (critique-2026-12-04 #1):
+    food detail, Edit Child and the dashboard. `useScopedLoad`
+    (`src/lib/use-scoped-load.ts`, v0.5.299) owns it now; Progress, Foods, Log (v0.5.303)
+    and Settings (v0.5.304) use it. Migrate one screen per commit; the existing
+    load-failure tests are the safety net. Pass `load` through `useCallback` (it is a
+    `reload` dep). `enabled: false` settles the spinner but does *not* record the scope
+    or clear a failure, so if a screen's old no-family path did either, keep it enabled
+    and resolve from `load` instead (Settings, v0.5.304). Edit Child has a `cancelled`
+    flag the hook does not model, and the dashboard's children list and per-child
+    numbers are stale under different keys (v0.5.297), so it may need two hook calls or
+    stay as it is. Food detail is the C1 file; doing C16 there first shrinks C1.
 
 ### Caveats for future callers
 
