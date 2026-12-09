@@ -19,6 +19,7 @@ import { describeMergeOutcome, mergeFoods } from '@/src/lib/merge-foods';
 import { findDuplicateFood } from '@/src/lib/food-partition';
 import { foodSchema, exposureSchema } from '@/src/lib/validation';
 import { createInFlightLatch } from '@/src/lib/in-flight';
+import { useScopedLoad } from '@/src/lib/use-scoped-load';
 import { EXPOSURES_NEWEST_FIRST, compareExposuresNewestFirst } from '@/src/lib/exposure-order';
 
 // A render error here stays inside this screen, keeping the navigator (tab bar,
@@ -89,13 +90,6 @@ export default function FoodDetailScreen() {
   const [notesDraft, setNotesDraft] = useState('');
   const [nameDraft, setNameDraft] = useState('');
   const [savingName, setSavingName] = useState(false);
-  const [loading, setLoading] = useState(true);
-  // Whose history is on screen (`undefined` until a load succeeds; `null` is a
-  // real value, no child selected) and whether the last load failed. A failed
-  // read is not a missing food, and after a child switch the list would pass
-  // the previous child's rows off as this one's — the v0.5.282 rule.
-  const [loadedChildId, setLoadedChildId] = useState<string | null | undefined>(undefined);
-  const [loadFailed, setLoadFailed] = useState(false);
   // `bumping`/`deleting` lag a render behind the tap; the latches are synchronous.
   const bumpLatch = useRef(createInFlightLatch()).current;
   const deleteLatch = useRef(createInFlightLatch()).current;
@@ -110,63 +104,62 @@ export default function FoodDetailScreen() {
   // that gating go unnoticed.
   const rowEditLatch = useRef(createInFlightLatch()).current;
 
-  const loadData = useCallback(async () => {
-    if (!id || !familyId) {
-      setLoading(false);
-      return;
-    }
+  const fetchData = useCallback(async () => {
+    if (!id || !familyId) return; // narrows; `enabled` gates the call
+    // Scoped by family as well as id (the `app/child/[id].tsx` rule): a
+    // route param naming another family's food must read as not-found,
+    // not open its rename, merge and delete-cascade actions.
+    const foodResult = await db
+      .select()
+      .from(schema.foods)
+      .where(and(eq(schema.foods.id, id), eq(schema.foods.familyId, familyId)));
+    setFood(foodResult[0] ?? null);
 
-    try {
-      // Scoped by family as well as id (the `app/child/[id].tsx` rule): a
-      // route param naming another family's food must read as not-found,
-      // not open its rename, merge and delete-cascade actions.
-      const foodResult = await db
-        .select()
-        .from(schema.foods)
-        .where(and(eq(schema.foods.id, id), eq(schema.foods.familyId, familyId)));
-      setFood(foodResult[0] ?? null);
+    if (selectedChildId) {
+      const exps = await db.select({
+        id: schema.exposures.id,
+        // The date editor checks a corrected day against this row's own
+        // child's date of birth, not whoever is selected by then.
+        childId: schema.exposures.childId,
+        stage: schema.exposures.stage,
+        rating: schema.exposures.rating,
+        notes: schema.exposures.notes,
+        occurredAt: schema.exposures.occurredAt,
+        // Read for the date editor's in-memory re-sort, which must break
+        // ties the way EXPOSURES_NEWEST_FIRST does.
+        createdAt: schema.exposures.createdAt,
+        mealType: schema.exposures.mealType,
+        temperature: schema.exposures.temperature,
+        texture: schema.exposures.texture,
+        setting: schema.exposures.setting,
+      })
+        .from(schema.exposures)
+        .where(and(
+          eq(schema.exposures.foodId, id),
+          eq(schema.exposures.childId, selectedChildId)
+        ))
+        .orderBy(...EXPOSURES_NEWEST_FIRST);
 
-      if (selectedChildId) {
-        const exps = await db.select({
-          id: schema.exposures.id,
-          // The date editor checks a corrected day against this row's own
-          // child's date of birth, not whoever is selected by then.
-          childId: schema.exposures.childId,
-          stage: schema.exposures.stage,
-          rating: schema.exposures.rating,
-          notes: schema.exposures.notes,
-          occurredAt: schema.exposures.occurredAt,
-          // Read for the date editor's in-memory re-sort, which must break
-          // ties the way EXPOSURES_NEWEST_FIRST does.
-          createdAt: schema.exposures.createdAt,
-          mealType: schema.exposures.mealType,
-          temperature: schema.exposures.temperature,
-          texture: schema.exposures.texture,
-          setting: schema.exposures.setting,
-        })
-          .from(schema.exposures)
-          .where(and(
-            eq(schema.exposures.foodId, id),
-            eq(schema.exposures.childId, selectedChildId)
-          ))
-          .orderBy(...EXPOSURES_NEWEST_FIRST);
-
-        setExposuresList(exps);
-      } else {
-        // With no child there is no history to read; keeping the last list
-        // would leave Progress showing the previous child's count and stage.
-        setExposuresList([]);
-      }
-      setLoadedChildId(selectedChildId);
-      setLoadFailed(false);
-    } catch (err) {
-      setLoadFailed(true);
-      console.error('Failed to load food detail:', err);
-      Alert.alert('Error', 'Failed to load food details. Please try again.');
-    } finally {
-      setLoading(false);
+      setExposuresList(exps);
+    } else {
+      // With no child there is no history to read; keeping the last list
+      // would leave Progress showing the previous child's count and stage.
+      setExposuresList([]);
     }
   }, [id, familyId, selectedChildId]);
+
+  // The v0.5.282 rule: a failed read is not a missing food, and after a child
+  // switch the list would pass the previous child's rows off as this one's.
+  // The spinner shows only until the first load settles.
+  const { loading, failedForScope, reload: loadData } = useScopedLoad({
+    scope: [id, familyId, selectedChildId],
+    enabled: Boolean(id && familyId),
+    load: fetchData,
+    onError: (err) => {
+      console.error('Failed to load food detail:', err);
+      Alert.alert('Error', 'Failed to load food details. Please try again.');
+    },
+  });
 
   useEffect(() => {
     loadData();
@@ -725,7 +718,7 @@ export default function FoodDetailScreen() {
   // A failed refresh for the same child keeps its (still correct) history.
   // With none of this child's to show, the progress, the bump target and the
   // list would all be another child's (or a blank read as "no exposures").
-  const historyUnavailable = loadFailed && loadedChildId !== selectedChildId;
+  const historyUnavailable = failedForScope;
   const canBump = !!selectedChildId && !historyUnavailable && canBumpStage(highestStage);
 
   if (loading) {
@@ -749,7 +742,7 @@ export default function FoodDetailScreen() {
             <Text style={styles.back}>Back</Text>
           </Pressable>
         </View>
-        {loadFailed ? (
+        {failedForScope ? (
           <EmptyState
             icon="⚠️"
             title="Couldn't Load Food"

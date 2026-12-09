@@ -5,6 +5,15 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.305 — Refactor: food detail moves onto `useScopedLoad` (NEXT_STEPS C16), the fifth
+  screen. Its `loading`/`loadedChildId`/`loadFailed` trio becomes `scope: [id, familyId,
+  selectedChildId]`, with `enabled: Boolean(id && familyId)` matching the old early return
+  (which settled the spinner without recording a scope). `familyId` is new in the scope: a
+  failed load after a family switch now reads as unavailable instead of keeping the old
+  family's history. The not-found branch now asks `failedForScope` rather than the raw flag;
+  the only reload that can fail with no food on screen is a scope change or Try Again,
+  where the two agree. The 118 food tests pass unchanged and catch ignoring
+  `failedForScope` (4 fail) and dropping `selectedChildId` from the scope (1 fails).
 - v0.5.304 — Refactor: the Settings tab moves onto `useScopedLoad` (NEXT_STEPS C16), the
   fourth screen. Its `loadedFamilyId`/`loadFailed` pair is now `scope: [familyId]`. The hook
   stays enabled with no family: the old code recorded the scope and cleared the failure on
