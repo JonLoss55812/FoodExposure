@@ -5,6 +5,17 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.306 — Refactor: Edit Child moves onto `useScopedLoad` (NEXT_STEPS C16), the sixth
+  screen. The `loading`/`loadFailed`/`attempt` state and the `cancelled` flag go; `scope:
+  [id, familyId]`, `enabled: Boolean(id && familyId)`, and Try Again calls `reload`. Two
+  behaviour changes, both judged fine: Try Again keeps the error view up until the retry
+  settles instead of re-showing the spinner (food detail already worked this way), and a
+  superseded load is no longer cancelled. Neither `id` nor `familyId` changes while the
+  screen is mounted, and expo-sqlite runs reads in order, so a superseded load would settle
+  first anyway. The 37 child tests pass unchanged and catch ignoring `failedForScope`
+  (2 fail) and a Try Again that does not reload (1 fails). `enabled: true` survives,
+  because `fetchChild`'s own early return also leaves "Child Not Found": the two cannot be
+  told apart from outside the screen.
 - v0.5.305 — Refactor: food detail moves onto `useScopedLoad` (NEXT_STEPS C16), the fifth
   screen. Its `loading`/`loadedChildId`/`loadFailed` trio becomes `scope: [id, familyId,
   selectedChildId]`, with `enabled: Boolean(id && familyId)` matching the old early return

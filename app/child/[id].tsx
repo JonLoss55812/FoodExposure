@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { View, Text, ScrollView, Pressable, ActivityIndicator, Alert } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -8,6 +8,7 @@ import * as schema from '@/src/db/schema';
 import { useAuthStore } from '@/src/stores/auth-store';
 import { ChildForm, EmptyState, type ChildFormRecord } from '@/src/components';
 import { formatChildAge } from '@/src/lib/utils';
+import { useScopedLoad } from '@/src/lib/use-scoped-load';
 
 // A render error here stays inside this screen, keeping the navigator (tab bar,
 // modal dismiss) usable; see app/__tests__/route-error-boundaries.test.tsx.
@@ -28,53 +29,38 @@ export default function ChildDetailScreen() {
   const { familyId } = useAuthStore();
 
   const [child, setChild] = useState<ChildFormRecord | null>(null);
-  const [loading, setLoading] = useState(true);
-  // A failed read is not a missing child, so it gets its own state, and Try
-  // Again re-runs the load by bumping `attempt` (v0.5.285's food-detail rule).
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+  const fetchChild = useCallback(async () => {
+    if (!id || !familyId) return; // narrows; `enabled` gates the call
+    // Scoped by family as well as id: a route param naming another
+    // family's child must read as not-found, not open their record.
+    const rows = await db
+      .select({
+        id: schema.children.id,
+        name: schema.children.name,
+        dateOfBirth: schema.children.dateOfBirth,
+        avatarEmoji: schema.children.avatarEmoji,
+        notes: schema.children.notes,
+      })
+      .from(schema.children)
+      .where(and(eq(schema.children.id, id), eq(schema.children.familyId, familyId)));
+    setChild(rows[0] ?? null);
+  }, [id, familyId]);
+
+  // A failed read is not a missing child, so it gets its own state (v0.5.285's
+  // food-detail rule), and Try Again re-runs the same load.
+  const { loading, failedForScope, reload } = useScopedLoad({
+    scope: [id, familyId],
+    enabled: Boolean(id && familyId),
+    load: fetchChild,
+    onError: (err) => {
+      console.error('Failed to load child:', err);
+      Alert.alert('Error', 'Failed to load child details. Please try again.');
+    },
+  });
 
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      if (!id || !familyId) {
-        setLoading(false);
-        return;
-      }
-      try {
-        // Scoped by family as well as id: a route param naming another
-        // family's child must read as not-found, not open their record.
-        const rows = await db
-          .select({
-            id: schema.children.id,
-            name: schema.children.name,
-            dateOfBirth: schema.children.dateOfBirth,
-            avatarEmoji: schema.children.avatarEmoji,
-            notes: schema.children.notes,
-          })
-          .from(schema.children)
-          .where(and(eq(schema.children.id, id), eq(schema.children.familyId, familyId)));
-        if (!cancelled) {
-          setChild(rows[0] ?? null);
-          setLoadFailed(false);
-        }
-      } catch (err) {
-        if (!cancelled) setLoadFailed(true);
-        console.error('Failed to load child:', err);
-        Alert.alert('Error', 'Failed to load child details. Please try again.');
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [id, familyId, attempt]);
-
-  const retryLoad = () => {
-    setLoading(true);
-    setAttempt((n) => n + 1);
-  };
+    reload();
+  }, [reload]);
 
   if (loading) {
     return (
@@ -84,7 +70,7 @@ export default function ChildDetailScreen() {
     );
   }
 
-  if (loadFailed) {
+  if (failedForScope) {
     return (
       <View style={styles.container}>
         <EmptyState
@@ -92,7 +78,7 @@ export default function ChildDetailScreen() {
           title="Couldn't Load Child"
           description="This child's details could not be read. Please try again."
           actionLabel="Try Again"
-          onAction={retryLoad}
+          onAction={reload}
         />
       </View>
     );
