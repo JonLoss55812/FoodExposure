@@ -117,6 +117,18 @@ describe('FoodDetailScreen family scoping (real SQL)', () => {
   });
 
   /**
+   * History, the threshold count and the bump target are per child. Emma (c1)
+   * and Leo (c2) both have an Apple exposure; read by food alone, Leo's would
+   * count toward Emma's acceptance threshold and sit in her editable history.
+   */
+  it("shows only the selected child's exposures of this food", async () => {
+    await renderFood('apple');
+    await waitFor(() => expect(screen.getByText('Exposure History (1)')).toBeTruthy());
+    expect(screen.getByLabelText(/^Change date of Touch exposure from /)).toBeTruthy();
+    expect(screen.queryByLabelText(/^Change date of Smell exposure from /)).toBeNull();
+  });
+
+  /**
    * The rename duplicate guard reads siblings to compare against. Read across
    * families, another family's "Kiwi" would refuse this rename — and the
    * "Already Added" alert offers Merge, which would move this family's
