@@ -1,5 +1,5 @@
 /**
- * Family scoping of the Settings CSV export, run against **real SQL**.
+ * Family scoping of the Settings child list and CSV export, run against **real SQL**.
  *
  * The export reads the child — and then that child's whole exposure history —
  * by `selectedChildId` alone. That id comes from MMKV, and nothing on this
@@ -46,7 +46,7 @@ async function renderSettings() {
   await waitFor(() => expect(screen.getByText('Settings')).toBeTruthy());
 }
 
-describe('SettingsScreen export family scoping (real SQL)', () => {
+describe('SettingsScreen family scoping (real SQL)', () => {
   let alertSpy: jest.SpyInstance;
   let shareSpy: jest.SpyInstance;
 
@@ -68,6 +68,18 @@ describe('SettingsScreen export family scoping (real SQL)', () => {
     shareSpy.mockRestore();
     useAuthStore.getState().logout();
     useChildStore.getState().clear();
+  });
+
+  // Every row in the Family card carries Rename and Delete, and Delete
+  // cascades the child's whole exposure history. Listing another family's
+  // child there puts that history one confirm away from this parent.
+  it("lists only the signed-in family's children, with no actions on another family's", async () => {
+    await renderSettings();
+
+    await waitFor(() => expect(screen.getByLabelText('Delete Emma')).toBeTruthy());
+    expect(screen.getByLabelText('Delete Leo')).toBeTruthy();
+    expect(screen.queryByLabelText('Delete Other')).toBeNull();
+    expect(screen.queryByLabelText('Rename Other')).toBeNull();
   });
 
   it("exports the signed-in family's own selected child", async () => {
