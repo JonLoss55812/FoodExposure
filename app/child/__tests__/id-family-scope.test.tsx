@@ -71,6 +71,52 @@ describe('ChildDetailScreen family scoping (real SQL)', () => {
     expect(alertSpy).not.toHaveBeenCalled();
   });
 
+  /**
+   * A date of birth may not move past the child's *first* exposure (the
+   * v0.5.292 bound). `id.test.tsx` queues the one row the check reads, so it
+   * cannot see which child's history is read, or in which order.
+   */
+  describe('date of birth vs. logged exposures', () => {
+    const seconds = (y: number, m: number, d: number) => Math.floor(new Date(y, m - 1, d, 12).getTime() / 1000);
+
+    beforeEach(() => {
+      mockSqlite.raw.exec(`
+        UPDATE exposures SET occurred_at = ${seconds(2024, 3, 10)} WHERE id = 'e1';
+        UPDATE exposures SET occurred_at = ${seconds(2024, 6, 1)} WHERE id = 'e3';
+        UPDATE exposures SET occurred_at = ${seconds(2023, 1, 1)} WHERE id = 'e2';
+      `);
+    });
+
+    async function saveDateOfBirth(ymd: string) {
+      await renderChild('c1');
+      await waitFor(() => expect(screen.getByLabelText('Save Changes')).toBeTruthy());
+      fireEvent.change(screen.getByLabelText('Date of birth (optional)'), { target: { value: ymd } });
+      await act(async () => {
+        fireEvent.click(screen.getByLabelText('Save Changes'));
+      });
+    }
+
+    const dobOf = (id: string) =>
+      (mockSqlite.raw.prepare('SELECT date_of_birth FROM children WHERE id = ?').get(id) as {
+        date_of_birth: string | null;
+      }).date_of_birth;
+
+    it("measures against the child's earliest exposure, not the latest", async () => {
+      await saveDateOfBirth('2024-04-01');
+      expect(
+        await screen.findByText('Emma has an exposure logged on 2024-03-10, before this date.'),
+      ).toBeTruthy();
+      expect(dobOf('c1')).toBeNull();
+    });
+
+    it("ignores a sibling's earlier exposures", async () => {
+      // Leo's 2023-01-01 exposure predates this date; Emma's do not.
+      await saveDateOfBirth('2023-06-01');
+      await waitFor(() => expect(dobOf('c1')).toBe('2023-06-01'));
+      expect(screen.queryByText(/has an exposure logged on/)).toBeNull();
+    });
+  });
+
   it('saving rewrites only the opened child, leaving siblings and the other family alone', async () => {
     await renderChild('c1');
     await waitFor(() => expect(screen.getByLabelText('Save Changes')).toBeTruthy());
