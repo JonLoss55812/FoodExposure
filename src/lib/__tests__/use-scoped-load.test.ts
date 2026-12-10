@@ -98,6 +98,24 @@ describe('useScopedLoad', () => {
     expect(result.current.failedForScope).toBe(true);
   });
 
+  it("keeps reporting the failure while a retry is in flight, so the old scope's data is not shown as the new one's", async () => {
+    const { result, rerender } = setup({ scope: ['fam', 'a'], load: ok });
+    await act(() => result.current.reload());
+    rerender({ scope: ['fam', 'b'], load: fail });
+    await act(() => result.current.reload());
+    expect(result.current.failedForScope).toBe(true);
+
+    // Try Again: until b's read lands, what is on screen is still a's.
+    let resolve!: () => void;
+    rerender({ scope: ['fam', 'b'], load: () => new Promise<void>((r) => { resolve = r; }) });
+    let pending!: Promise<void>;
+    act(() => { pending = result.current.reload(); });
+    expect(result.current.failedForScope).toBe(true);
+
+    await act(async () => { resolve(); await pending; });
+    expect(result.current.failedForScope).toBe(false);
+  });
+
   it('does not show the spinner again on a later load', async () => {
     let resolve!: () => void;
     const { result, rerender } = setup({ scope: ['fam', 'a'], load: ok });
