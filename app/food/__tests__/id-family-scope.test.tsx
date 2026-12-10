@@ -117,6 +117,40 @@ describe('FoodDetailScreen family scoping (real SQL)', () => {
   });
 
   /**
+   * The rename duplicate guard reads siblings to compare against. Read across
+   * families, another family's "Kiwi" would refuse this rename — and the
+   * "Already Added" alert offers Merge, which would move this family's
+   * exposures onto that family's food and delete this one.
+   */
+  async function rename(next: string) {
+    await renderFood('apple');
+    await waitFor(() => expect(screen.getByLabelText('Rename Apple')).toBeTruthy());
+    fireEvent.click(screen.getByLabelText('Rename Apple'));
+    fireEvent.change(screen.getByLabelText('Food name'), { target: { value: next } });
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText('Save food name'));
+    });
+  }
+
+  const foodName = (id: string) =>
+    (mockSqlite.raw.prepare('SELECT name FROM foods WHERE id = ?').get(id) as { name: string }).name;
+
+  it("renames to a name only another family's library contains", async () => {
+    await rename('Kiwi');
+    await waitFor(() => expect(foodName('apple')).toBe('Kiwi'));
+    expect(alertSpy).not.toHaveBeenCalled();
+    expect(foodName('kiwi')).toBe('Kiwi');
+  });
+
+  it("still refuses a rename onto the family's own food, offering its own twin", async () => {
+    await rename('pear');
+    await waitFor(() => expect(alertSpy).toHaveBeenCalled());
+    expect(alertSpy.mock.calls[0][0]).toBe('Already Added');
+    expect(alertSpy.mock.calls[0][1]).toContain('"Pear"');
+    expect(foodName('apple')).toBe('Apple');
+  });
+
+  /**
    * The row date editor checks a corrected day against the row's own child's
    * date of birth (v0.5.291). `createMockDb` returns fixture rows whole, so it
    * cannot see the load forget to project `childId`; without it the lookup
