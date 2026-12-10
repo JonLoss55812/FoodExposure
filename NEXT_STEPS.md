@@ -1,6 +1,6 @@
 # NEXT_STEPS.md
 
-Reviewed at: v0.5.306. 1327 tests pass across 79 suites (v0.5.306). `npx tsc --noEmit` and
+Reviewed at: v0.5.306. 1334 tests pass across 79 suites (v0.5.307). `npx tsc --noEmit` and
 `npx tsc --noEmit --noUnusedLocals` are both clean.
 
 This file lists only **open** work. At v0.5.240 it was cut from a 72 KB session log, which

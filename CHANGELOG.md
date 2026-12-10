@@ -5,6 +5,19 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.307 — Tests only (pusher TESTS session, `.planning/pusher/tests-2026-12-09.md`). A
+  mutation sweep over the `where` clauses found five predicates that `createMockDb` cannot
+  see, because it serves queued rows without evaluating them. Each now has a real-SQL test
+  (`createSqliteDb` + `seedTwoFamilies`), and each test was seen red against its mutant:
+  the food rename duplicate guard's family scope (unscoped, another family's food would
+  refuse the rename and offer a Merge onto it); the Settings child list's family scope
+  (each row offers Delete, which cascades); food detail's per-child history (dropping
+  `childId` counts a sibling's exposures toward the threshold); and ChildForm's
+  date-of-birth bound, which must read the child's own *earliest* exposure (with `desc` a
+  DOB past early rows slipped through, and unscoped a sibling's history refused a valid
+  date). Also `useScopedLoad`: `failedForScope` must stay true while a Try Again is in
+  flight, or the previous scope's data shows as the current one's until the retry lands.
+  `settings-export-family-scope.test.tsx` is renamed `settings-family-scope.test.tsx`.
 - v0.5.306 — Refactor: Edit Child moves onto `useScopedLoad` (NEXT_STEPS C16), the sixth
   screen. The `loading`/`loadFailed`/`attempt` state and the `cancelled` flag go; `scope:
   [id, familyId]`, `enabled: Boolean(id && familyId)`, and Try Again calls `reload`. Two
