@@ -5,6 +5,19 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.308 — Refactor: the dashboard moves onto `useScopedLoad` (NEXT_STEPS C16), the last
+  reading screen that hand-copied the load-failure state. Decision on the two-keys question:
+  one hook call with scope `[familyId, selectedChildId]` is enough. `failedForScope` replaces
+  both `loadFailed && loadedChildId !== selectedChildId` (child ids are unique and the
+  selection is dropped on a family change, so a different scope means different numbers)
+  and the `loadFailed` half of the chip check. `loadedFamilyId` stays, because the children
+  read records it on its own and the chips must survive a failed per-child read. Two
+  deliberate differences: a failed refresh of a family with no children now keeps the
+  still-correct "Add Your First Child" state rather than "Couldn't Load Your Family" (the
+  hook's same-scope rule), and a load whose `ensureSelection` picks a child records the
+  pre-pick scope, so a failure on the immediate re-run withholds rather than shows that
+  child's numbers. Mutation-checked: replacing `showsOtherChildsData` with `false`, or
+  `shownChildren` with `childrenList`, each fails one existing `index.test.tsx` test.
 - v0.5.307 — Tests only (pusher TESTS session, `.planning/pusher/tests-2026-12-09.md`). A
   mutation sweep over the `where` clauses found five predicates that `createMockDb` cannot
   see, because it serves queued rows without evaluating them. Each now has a real-SQL test

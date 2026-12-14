@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, useCallback } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { View, Text, ScrollView, Pressable, RefreshControl, ActivityIndicator, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
@@ -13,6 +13,7 @@ import { STAGE_ORDER, STAGE_CONFIG } from '@/src/lib/constants';
 import { computeStageCounts } from '@/src/lib/food-partition';
 import { getStartOfDay } from '@/src/lib/utils';
 import { EXPOSURES_NEWEST_FIRST } from '@/src/lib/exposure-order';
+import { useScopedLoad } from '@/src/lib/use-scoped-load';
 
 // A render error here stays inside this screen, keeping the navigator (tab bar,
 // modal dismiss) usable; see app/__tests__/route-error-boundaries.test.tsx.
@@ -40,93 +41,84 @@ export default function DashboardScreen() {
   const [stageCounts, setStageCounts] = useState<Record<string, number>>({});
   const [foodsTrackedCount, setFoodsTrackedCount] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const hasLoadedRef = useRef(false);
-  // Whose numbers are on screen, and whether the last load failed. A failed
-  // load for a newly selected child would otherwise leave the previous child's
-  // counts and named activity cards under the new child's chip.
-  const [loadedChildId, setLoadedChildId] = useState<string | null>(null);
   // Whose children the chips are. A failed load after a family change would
   // otherwise leave the previous family's children selectable (C15).
   const [loadedFamilyId, setLoadedFamilyId] = useState<string | null>(null);
-  const [loadFailed, setLoadFailed] = useState(false);
 
-  const loadData = useCallback(async () => {
+  const load = useCallback(async () => {
     if (!familyId) return;
 
-    if (!hasLoadedRef.current) setLoading(true);
-    try {
-      // Load children
-      const kids = await db.select().from(schema.children)
-        .where(eq(schema.children.familyId, familyId));
-      setChildrenList(kids);
-      setLoadedFamilyId(familyId);
+    // Load children
+    const kids = await db.select().from(schema.children)
+      .where(eq(schema.children.familyId, familyId));
+    setChildrenList(kids);
+    setLoadedFamilyId(familyId);
 
-      ensureSelection(kids);
-      const childId = useChildStore.getState().selectedChildId;
-      if (!childId) {
-        // No children, so this read was the whole load, and it succeeded.
-        setLoadFailed(false);
-        return;
-      }
+    ensureSelection(kids);
+    const childId = useChildStore.getState().selectedChildId;
+    // No children, so this read was the whole load, and it succeeded.
+    if (!childId) return;
 
-      // Load today's exposure count. Route through canonical getStartOfDay
-      // helper so the dashboard's "today" boundary stays consistent with the
-      // formatRelativeDate "Today" label (which uses the same helper since
-      // v0.5.49) and inherits the v0.5.114 invalid-Date defense automatically.
-      // Compare with `gte` on the Date, not raw SQL on `getTime()`: the column
-      // stores whole seconds (drizzle `mode: 'timestamp'`), so a millisecond
-      // bound matched nothing and this count read 0 on every device.
-      const startOfDay = getStartOfDay();
-      const todayExposures = await db.select().from(schema.exposures)
-        .where(and(
-          eq(schema.exposures.childId, childId),
-          gte(schema.exposures.occurredAt, startOfDay)
-        ));
-      setTodayCount(todayExposures.length);
+    // Load today's exposure count. Route through canonical getStartOfDay
+    // helper so the dashboard's "today" boundary stays consistent with the
+    // formatRelativeDate "Today" label (which uses the same helper since
+    // v0.5.49) and inherits the v0.5.114 invalid-Date defense automatically.
+    // Compare with `gte` on the Date, not raw SQL on `getTime()`: the column
+    // stores whole seconds (drizzle `mode: 'timestamp'`), so a millisecond
+    // bound matched nothing and this count read 0 on every device.
+    const startOfDay = getStartOfDay();
+    const todayExposures = await db.select().from(schema.exposures)
+      .where(and(
+        eq(schema.exposures.childId, childId),
+        gte(schema.exposures.occurredAt, startOfDay)
+      ));
+    setTodayCount(todayExposures.length);
 
-      // Load recent exposures with food names
-      const recent = await db.select({
-        id: schema.exposures.id,
-        foodId: schema.exposures.foodId,
-        foodName: schema.foods.name,
-        childName: schema.children.name,
-        stage: schema.exposures.stage,
-        rating: schema.exposures.rating,
-        notes: schema.exposures.notes,
-        occurredAt: schema.exposures.occurredAt,
-      })
-        .from(schema.exposures)
-        .innerJoin(schema.foods, eq(schema.exposures.foodId, schema.foods.id))
-        .innerJoin(schema.children, eq(schema.exposures.childId, schema.children.id))
-        .where(eq(schema.exposures.childId, childId))
-        .orderBy(...EXPOSURES_NEWEST_FIRST)
-        .limit(10);
-      setRecentExposures(recent);
+    // Load recent exposures with food names
+    const recent = await db.select({
+      id: schema.exposures.id,
+      foodId: schema.exposures.foodId,
+      foodName: schema.foods.name,
+      childName: schema.children.name,
+      stage: schema.exposures.stage,
+      rating: schema.exposures.rating,
+      notes: schema.exposures.notes,
+      occurredAt: schema.exposures.occurredAt,
+    })
+      .from(schema.exposures)
+      .innerJoin(schema.foods, eq(schema.exposures.foodId, schema.foods.id))
+      .innerJoin(schema.children, eq(schema.exposures.childId, schema.children.id))
+      .where(eq(schema.exposures.childId, childId))
+      .orderBy(...EXPOSURES_NEWEST_FIRST)
+      .limit(10);
+    setRecentExposures(recent);
 
-      // Load stage distribution - count each food at its highest reached stage.
-      // Delegates to computeStageCounts so this matches Foods/Progress tabs and
-      // skips legacy/unknown stage strings (foods.tsx harmonization, v0.5.8).
-      const allExposures = await db.select({
-        foodId: schema.exposures.foodId,
-        stage: schema.exposures.stage,
-      })
-        .from(schema.exposures)
-        .where(eq(schema.exposures.childId, childId));
+    // Load stage distribution - count each food at its highest reached stage.
+    // Delegates to computeStageCounts so this matches Foods/Progress tabs and
+    // skips legacy/unknown stage strings (foods.tsx harmonization, v0.5.8).
+    const allExposures = await db.select({
+      foodId: schema.exposures.foodId,
+      stage: schema.exposures.stage,
+    })
+      .from(schema.exposures)
+      .where(eq(schema.exposures.childId, childId));
 
-      setStageCounts(computeStageCounts(allExposures));
-      setFoodsTrackedCount(new Set(allExposures.map((e) => e.foodId)).size);
-      setLoadedChildId(childId);
-      setLoadFailed(false);
-    } catch (err) {
-      setLoadFailed(true);
+    setStageCounts(computeStageCounts(allExposures));
+    setFoodsTrackedCount(new Set(allExposures.map((e) => e.foodId)).size);
+  }, [familyId, selectedChildId]);
+
+  // A failed load for a newly selected child would otherwise leave the
+  // previous child's counts and named activity cards under the new child's
+  // chip; a failed refresh for the same child keeps its (still correct) numbers.
+  const { loading, failedForScope, reload: loadData } = useScopedLoad({
+    scope: [familyId, selectedChildId],
+    enabled: !!familyId,
+    load,
+    onError: (err) => {
       console.error('Failed to load dashboard data:', err);
       Alert.alert('Error', 'Failed to load dashboard data. Please try again.');
-    } finally {
-      hasLoadedRef.current = true;
-      setLoading(false);
-    }
-  }, [familyId, selectedChildId]);
+    },
+  });
 
   useEffect(() => {
     if (!isAuthenticated || !isOnboarded) {
@@ -158,10 +150,11 @@ export default function DashboardScreen() {
   }
 
   const stageDistributionTotal = Object.values(stageCounts).reduce((a, b) => a + b, 0);
-  // A failed refresh for the same child keeps that child's (still correct)
-  // numbers; only numbers belonging to a different child are withheld.
-  const showsOtherChildsData = loadFailed && loadedChildId !== selectedChildId;
-  const shownChildren = loadFailed && loadedFamilyId !== familyId ? [] : childrenList;
+  const showsOtherChildsData = failedForScope;
+  // While the scope is failed, a family change means the chips are another
+  // family's: `loadedFamilyId` is set by the children read alone, so it can be
+  // current while the per-child reads after it failed.
+  const shownChildren = failedForScope && loadedFamilyId !== familyId ? [] : childrenList;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -185,7 +178,7 @@ export default function DashboardScreen() {
         onSelect={selectChild}
       />
 
-      {shownChildren.length === 0 && loadFailed ? (
+      {shownChildren.length === 0 && failedForScope ? (
         // The children read itself failed (with no children there is no later
         // read to fail), so "Add Your First Child" would be a guess, and one
         // that invites re-adding a child who already exists.
