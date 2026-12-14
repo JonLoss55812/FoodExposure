@@ -364,6 +364,25 @@ describe('DashboardScreen', () => {
     expect(screen.queryByText(/Couldn't load this child's activity/)).toBeNull();
   });
 
+  // The same rule for a family with no children (v0.5.308): the empty list on
+  // screen was loaded for this family, so a failed refresh keeps "Add Your
+  // First Child" rather than claiming the family could not be read.
+  it('keeps "Add Your First Child" when a refresh for a childless family fails', async () => {
+    useChildStore.getState().clear();
+    mockDb.queueSelect([]);
+    renderScreen();
+    await waitFor(() => expect(screen.getByText('Add Your First Child')).toBeTruthy());
+
+    mockDb.failReads(new Error('db down'));
+    await act(async () => {
+      mockFocus.callback?.();
+    });
+
+    await waitFor(() => expect(alertSpy).toHaveBeenCalled());
+    expect(screen.getByText('Add Your First Child')).toBeTruthy();
+    expect(screen.queryByText("Couldn't Load Your Family")).toBeNull();
+  });
+
   it('redirects to onboarding and renders nothing when not onboarded', async () => {
     useAuthStore.getState().setOnboarded(false);
     renderScreen();
