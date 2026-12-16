@@ -290,6 +290,23 @@ describe('filterFoods', () => {
         .toEqual(['1', '4']);
     });
   });
+
+  // A stored category outside FOOD_CATEGORIES (a pre-CHECK legacy row) shows
+  // the Other badge on its card and counts as Other on Progress, so the
+  // Other chip must list it too.
+  describe('unknown stored category', () => {
+    const lentils = { id: '5', name: 'Lentils', category: 'legume' };
+    const juice = { id: '6', name: 'Juice', category: 'other' };
+
+    it('lists it under the Other chip', () => {
+      expect(filterFoods([apple, lentils, juice], '', 'other').map((f) => f.id))
+        .toEqual(['5', '6']);
+    });
+
+    it('does not list it under a named category', () => {
+      expect(filterFoods([apple, lentils], '', 'fruit').map((f) => f.id)).toEqual(['1']);
+    });
+  });
 });
 
 describe('findDuplicateFood — excludeId (rename self-collision)', () => {

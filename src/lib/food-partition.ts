@@ -1,4 +1,4 @@
-import { type ExposureStage } from './constants';
+import { type ExposureStage, toFoodCategory } from './constants';
 import { getHighestStage } from './stage';
 import { normalizeNameKey } from './utils';
 
@@ -56,7 +56,7 @@ export function filterFoods<T extends FoodFilterable>(
   if (!needle && all) return foods.slice();
   return foods.filter((food) => {
     const matchesSearch = !needle || normalizeNameKey(food.name).includes(needle);
-    const matchesCategory = all || food.category === safeCategory;
+    const matchesCategory = all || toFoodCategory(food.category) === safeCategory;
     return matchesSearch && matchesCategory;
   });
 }

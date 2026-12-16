@@ -22,11 +22,19 @@ export const CATEGORY_CONFIG: Record<FoodCategory, { label: string; icon: string
   other: { label: 'Other', icon: '🍽️', color: '#6B7280' },
 };
 
+/**
+ * The category a stored value is shown and counted under: itself if known,
+ * otherwise `other`. The card badge, the Progress tiles and the Foods filter
+ * all bucket through this, so they cannot disagree about a legacy row.
+ */
+export function toFoodCategory(value: string | null | undefined): FoodCategory {
+  return value && (FOOD_CATEGORIES as readonly string[]).includes(value)
+    ? (value as FoodCategory)
+    : 'other';
+}
+
 export function getCategoryConfig(value: string | null | undefined) {
-  if (value && (FOOD_CATEGORIES as readonly string[]).includes(value)) {
-    return CATEGORY_CONFIG[value as FoodCategory];
-  }
-  return CATEGORY_CONFIG.other;
+  return CATEGORY_CONFIG[toFoodCategory(value)];
 }
 
 export function getStageConfig(value: string | null | undefined) {
@@ -46,7 +54,7 @@ export const RATING_CONFIG = [
 
 export const TARGET_EXPOSURES = 15;
 
-export const APP_VERSION = 'v0.5.309';
+export const APP_VERSION = 'v0.5.310';
 
 export const MEAL_TYPES = ['breakfast', 'lunch', 'dinner', 'snack'] as const;
 export const SETTINGS = ['home', 'school', 'restaurant', 'therapy'] as const;

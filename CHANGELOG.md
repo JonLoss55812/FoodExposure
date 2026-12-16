@@ -5,6 +5,16 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.310 — Fix: the Foods tab's Other chip now lists foods whose stored category is not in
+  `FOOD_CATEGORIES` (a legacy row from before the v0.5.123–v0.5.131 CHECKs, which are
+  fresh-install-only). Such a food already showed the Other badge (`getCategoryConfig`) and
+  counted as Other on Progress (`calcProgressStats`), but `filterFoods` compared the raw
+  string, so tapping Other hid it and could show the "no matches" empty state. The three
+  sites now share `toFoodCategory` (`src/lib/constants.ts`), so they cannot disagree again.
+  +2 tests in `food-partition.test.ts` (a `legume` row is listed under Other, and not under
+  Fruit); the first failed before the fix. Mutation check: making `toFoodCategory` return the
+  raw value fails 5 tests across the filter, Progress and `getCategoryConfig` suites.
+
 - v0.5.309 — Refactor: food detail's history rows move into
   `src/components/ExposureHistoryRow.tsx` (the "next cheap cut" under NEXT_STEPS C1).
   `app/food/[id].tsx` drops from 1503 to 1234 lines. The component is presentational: the
