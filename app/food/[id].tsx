@@ -5,11 +5,12 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { eq, and } from 'drizzle-orm';
 import { db } from '@/src/db/client';
 import * as schema from '@/src/db/schema';
-import { StageIndicator, ProgressBar, ExposureCard, EmptyState, Button } from '@/src/components';
+import { StageIndicator, ProgressBar, EmptyState, Button, ExposureHistoryRow } from '@/src/components';
+import type { ExposureEditField } from '@/src/components';
 import { useChildStore } from '@/src/stores/child-store';
 import { useAuthStore } from '@/src/stores/auth-store';
 import { useSettingsStore } from '@/src/stores/settings-store';
-import { STAGE_CONFIG, STAGE_ORDER, CATEGORY_CONFIG, FOOD_CATEGORIES, PREPARATIONS, RATING_CONFIG, getCategoryConfig } from '@/src/lib/constants';
+import { STAGE_CONFIG, CATEGORY_CONFIG, FOOD_CATEGORIES, PREPARATIONS, getCategoryConfig } from '@/src/lib/constants';
 import type { ExposureStage, FoodCategory } from '@/src/lib/constants';
 import { getNextStage, canBumpStage, getHighestStage } from '@/src/lib/stage';
 import { getThresholdForProfile } from '@/src/lib/thresholds';
@@ -34,9 +35,6 @@ type ExposureRow = Pick<
 
 /** PREPARATIONS are stored lowercase; every surface displays them title-cased. */
 const titleCase = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
-
-/** The four per-row exposure fields that are correctable in place. */
-type ExposureEditField = 'stage' | 'rating' | 'notes' | 'date';
 
 /** Which row's which field is currently open for editing, or being saved. */
 type ExposureEdit = { id: string; field: ExposureEditField };
@@ -77,15 +75,21 @@ export default function FoodDetailScreen() {
   // this pair makes it unrepresentable to have two rows open at once.
   const [editing, setEditing] = useState<ExposureEdit | null>(null);
   const [saving, setSaving] = useState<ExposureEdit | null>(null);
-  const isEditing = (id: string, field: ExposureEditField) =>
-    editing?.id === id && editing.field === field;
-  const isSaving = (id: string, field: ExposureEditField) =>
-    saving?.id === id && saving.field === field;
-  /** Open this row's field, or close it if it is the one already open. */
-  const toggleEditing = (id: string, field: ExposureEditField) =>
-    setEditing((current) =>
-      current?.id === id && current.field === field ? null : { id, field },
-    );
+  /**
+   * Open a row's field, or close it if it is the one already open. Opening
+   * notes or date seeds the draft from the stored value.
+   */
+  const toggleEditor = (exp: ExposureRow, field: ExposureEditField) => {
+    if (editing?.id === exp.id && editing.field === field) {
+      setEditing(null);
+    } else if (field === 'notes') {
+      startEditingNotes(exp);
+    } else if (field === 'date') {
+      startEditingDate(exp);
+    } else {
+      setEditing({ id: exp.id, field });
+    }
+  };
   const [dateDraft, setDateDraft] = useState('');
   const [notesDraft, setNotesDraft] = useState('');
   const [nameDraft, setNameDraft] = useState('');
@@ -984,249 +988,26 @@ export default function FoodDetailScreen() {
           </View>
         ) : (
           exposuresList.map((exp) => (
-            <View key={exp.id}>
-              <ExposureCard
-                foodName={food.name}
-                childName=""
-                stage={exp.stage}
-                rating={exp.rating ?? undefined}
-                notes={exp.notes ?? undefined}
-                occurredAt={new Date(exp.occurredAt)}
-                mealType={exp.mealType ?? undefined}
-                temperature={exp.temperature ?? undefined}
-                texture={exp.texture ?? undefined}
-                setting={exp.setting ?? undefined}
-              />
-              <View style={styles.exposureActions}>
-                <Pressable
-                  style={styles.exposureAction}
-                  onPress={() => toggleEditing(exp.id, 'stage')}
-                  disabled={rowBusy}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Change stage of ${STAGE_CONFIG[exp.stage]?.label ?? exp.stage} exposure from ${formatDate(new Date(exp.occurredAt))}`}
-                  accessibilityState={{
-                    expanded: isEditing(exp.id, 'stage'),
-                    disabled: rowBusy,
-                    busy: isSaving(exp.id, 'stage'),
-                  }}
-                >
-                  <Text style={styles.exposureActionText}>
-                    {isSaving(exp.id, 'stage') ? 'Saving…' : 'Edit stage'}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  style={styles.exposureAction}
-                  onPress={() => toggleEditing(exp.id, 'rating')}
-                  disabled={rowBusy}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Change rating of ${STAGE_CONFIG[exp.stage]?.label ?? exp.stage} exposure from ${formatDate(new Date(exp.occurredAt))}`}
-                  accessibilityState={{
-                    expanded: isEditing(exp.id, 'rating'),
-                    disabled: rowBusy,
-                    busy: isSaving(exp.id, 'rating'),
-                  }}
-                >
-                  <Text style={styles.exposureActionText}>
-                    {isSaving(exp.id, 'rating') ? 'Saving…' : 'Edit rating'}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  style={styles.exposureAction}
-                  onPress={() =>
-                    isEditing(exp.id, 'notes')
-                      ? setEditing(null)
-                      : startEditingNotes(exp)
-                  }
-                  disabled={rowBusy}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Change notes of ${STAGE_CONFIG[exp.stage]?.label ?? exp.stage} exposure from ${formatDate(new Date(exp.occurredAt))}`}
-                  accessibilityState={{
-                    expanded: isEditing(exp.id, 'notes'),
-                    disabled: rowBusy,
-                    busy: isSaving(exp.id, 'notes'),
-                  }}
-                >
-                  <Text style={styles.exposureActionText}>
-                    {isSaving(exp.id, 'notes') ? 'Saving…' : 'Edit notes'}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  style={styles.exposureAction}
-                  onPress={() =>
-                    isEditing(exp.id, 'date')
-                      ? setEditing(null)
-                      : startEditingDate(exp)
-                  }
-                  disabled={rowBusy}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Change date of ${STAGE_CONFIG[exp.stage]?.label ?? exp.stage} exposure from ${formatDate(new Date(exp.occurredAt))}`}
-                  accessibilityState={{
-                    expanded: isEditing(exp.id, 'date'),
-                    disabled: rowBusy,
-                    busy: isSaving(exp.id, 'date'),
-                  }}
-                >
-                  <Text style={styles.exposureActionText}>
-                    {isSaving(exp.id, 'date') ? 'Saving…' : 'Edit date'}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  style={styles.exposureDelete}
-                  onPress={() => handleDeleteExposure(exp)}
-                  disabled={rowBusy}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Delete ${STAGE_CONFIG[exp.stage]?.label ?? exp.stage} exposure from ${formatDate(new Date(exp.occurredAt))}`}
-                  accessibilityState={{
-                    disabled: rowBusy,
-                    busy: deletingExposureId === exp.id,
-                  }}
-                >
-                  <Text style={styles.exposureDeleteText}>
-                    {deletingExposureId === exp.id ? 'Deleting…' : 'Delete'}
-                  </Text>
-                </Pressable>
-              </View>
-              {isEditing(exp.id, 'stage') && (
-                <View style={styles.editChipRow}>
-                  {STAGE_ORDER.map((value) => {
-                    const config = STAGE_CONFIG[value];
-                    const isSelected = value === exp.stage;
-                    return (
-                      <Pressable
-                        key={value}
-                        style={[
-                          styles.editChip,
-                          isSelected && {
-                            backgroundColor: config.color + '20',
-                            borderColor: config.color,
-                          },
-                        ]}
-                        onPress={() => handleSelectExposureStage(exp, value)}
-                        disabled={rowBusy}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Set stage: ${config.label}`}
-                        accessibilityState={{
-                          selected: isSelected,
-                          disabled: rowBusy,
-                        }}
-                      >
-                        <Text style={styles.editChipText}>
-                          {config.icon} {config.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              )}
-              {isEditing(exp.id, 'rating') && (
-                <View style={styles.editChipRow}>
-                  {RATING_CONFIG.map((option) => {
-                    const isSelected = option.value === exp.rating;
-                    return (
-                      <Pressable
-                        key={option.value}
-                        style={[
-                          styles.editChip,
-                          isSelected && {
-                            backgroundColor: theme.colors.primaryLight,
-                            borderColor: theme.colors.primaryStrong,
-                          },
-                        ]}
-                        onPress={() => handleSelectExposureRating(exp, option.value)}
-                        disabled={rowBusy}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Set rating: ${option.label}`}
-                        accessibilityState={{
-                          selected: isSelected,
-                          disabled: rowBusy,
-                        }}
-                      >
-                        <Text style={styles.editChipText}>
-                          {option.emoji} {option.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              )}
-              {isEditing(exp.id, 'date') && (
-                <View style={styles.notesEditor}>
-                  <TextInput
-                    style={styles.notesInput}
-                    value={dateDraft}
-                    onChangeText={setDateDraft}
-                    maxLength={10}
-                    autoCapitalize="none"
-                    autoFocus
-                    accessibilityLabel="Exposure date"
-                    placeholder="YYYY-MM-DD"
-                    placeholderTextColor={theme.colors.textTertiary}
-                  />
-                  <View style={styles.notesEditorActions}>
-                    <Pressable
-                      style={styles.textAction}
-                      onPress={() => handleSaveDate(exp)}
-                      disabled={rowBusy}
-                      accessibilityRole="button"
-                      accessibilityLabel="Save exposure date"
-                      accessibilityState={{ disabled: rowBusy, busy: isSaving(exp.id, 'date') }}
-                    >
-                      <Text style={styles.renameAction}>
-                        {isSaving(exp.id, 'date') ? 'Saving…' : 'Save'}
-                      </Text>
-                    </Pressable>
-                    <Pressable
-                      style={styles.textAction}
-                      onPress={() => setEditing(null)}
-                      disabled={rowBusy}
-                      accessibilityRole="button"
-                      accessibilityLabel="Cancel editing exposure date"
-                    >
-                      <Text style={styles.renameCancel}>Cancel</Text>
-                    </Pressable>
-                  </View>
-                </View>
-              )}
-              {isEditing(exp.id, 'notes') && (
-                <View style={styles.notesEditor}>
-                  <TextInput
-                    style={styles.notesInput}
-                    value={notesDraft}
-                    onChangeText={setNotesDraft}
-                    multiline
-                    numberOfLines={3}
-                    maxLength={500}
-                    autoFocus
-                    accessibilityLabel="Exposure notes"
-                    placeholder="Notes (leave blank to clear)"
-                    placeholderTextColor={theme.colors.textTertiary}
-                  />
-                  <View style={styles.notesEditorActions}>
-                    <Pressable
-                      style={styles.textAction}
-                      onPress={() => handleSaveNotes(exp)}
-                      disabled={rowBusy}
-                      accessibilityRole="button"
-                      accessibilityLabel="Save exposure notes"
-                      accessibilityState={{ disabled: rowBusy, busy: isSaving(exp.id, 'notes') }}
-                    >
-                      <Text style={styles.renameAction}>
-                        {isSaving(exp.id, 'notes') ? 'Saving…' : 'Save'}
-                      </Text>
-                    </Pressable>
-                    <Pressable
-                      style={styles.textAction}
-                      onPress={() => setEditing(null)}
-                      disabled={rowBusy}
-                      accessibilityRole="button"
-                      accessibilityLabel="Cancel editing exposure notes"
-                    >
-                      <Text style={styles.renameCancel}>Cancel</Text>
-                    </Pressable>
-                  </View>
-                </View>
-              )}
-            </View>
+            <ExposureHistoryRow
+              key={exp.id}
+              exposure={exp}
+              foodName={food.name}
+              rowBusy={rowBusy}
+              editingField={editing?.id === exp.id ? editing.field : null}
+              savingField={saving?.id === exp.id ? saving.field : null}
+              deleting={deletingExposureId === exp.id}
+              dateDraft={dateDraft}
+              notesDraft={notesDraft}
+              onChangeDateDraft={setDateDraft}
+              onChangeNotesDraft={setNotesDraft}
+              onToggleEditor={(field) => toggleEditor(exp, field)}
+              onCloseEditor={() => setEditing(null)}
+              onSelectStage={(stage) => handleSelectExposureStage(exp, stage)}
+              onSelectRating={(rating) => handleSelectExposureRating(exp, rating)}
+              onSaveNotes={() => handleSaveNotes(exp)}
+              onSaveDate={() => handleSaveDate(exp)}
+              onDelete={() => handleDeleteExposure(exp)}
+            />
           ))
         )}
       </View>
@@ -1349,25 +1130,6 @@ const styles = StyleSheet.create((theme) => ({
     fontWeight: '600',
     color: theme.colors.text,
   },
-  notesEditor: {
-    marginTop: theme.spacing.sm,
-    gap: theme.spacing.sm,
-  },
-  notesInput: {
-    backgroundColor: theme.colors.surface,
-    borderWidth: 1,
-    borderColor: theme.colors.border,
-    borderRadius: theme.borderRadius.md,
-    padding: theme.spacing.md,
-    fontSize: theme.fontSize.md,
-    color: theme.colors.text,
-    minHeight: 80,
-    textAlignVertical: 'top',
-  },
-  notesEditorActions: {
-    flexDirection: 'row',
-    gap: theme.spacing.lg,
-  },
   editChipRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1457,37 +1219,6 @@ const styles = StyleSheet.create((theme) => ({
   safeToggleDesc: {
     fontSize: theme.fontSize.sm,
     color: theme.colors.textSecondary,
-  },
-  exposureActions: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    gap: theme.spacing.sm,
-  },
-  exposureAction: {
-    alignSelf: 'flex-end',
-    paddingHorizontal: theme.spacing.md,
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  exposureActionText: {
-    fontSize: theme.fontSize.sm,
-    fontWeight: '600',
-    color: theme.colors.primaryStrong,
-  },
-  exposureDelete: {
-    alignSelf: 'flex-end',
-    paddingHorizontal: theme.spacing.sm,
-    paddingVertical: theme.spacing.xs,
-    marginTop: -theme.spacing.xs,
-    marginBottom: theme.spacing.sm,
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  exposureDeleteText: {
-    fontSize: theme.fontSize.sm,
-    color: theme.colors.error,
-    fontWeight: '600',
   },
   deleteButton: {
     padding: theme.spacing.md,

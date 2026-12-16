@@ -7,3 +7,4 @@ export { ChildSelector } from './ChildSelector';
 export { EmptyState } from './EmptyState';
 export { Button } from './Button';
 export { ChildForm, type ChildFormRecord } from './ChildForm';
+export { ExposureHistoryRow, type ExposureEditField } from './ExposureHistoryRow';

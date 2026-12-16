@@ -5,6 +5,20 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.309 — Refactor: food detail's history rows move into
+  `src/components/ExposureHistoryRow.tsx` (the "next cheap cut" under NEXT_STEPS C1).
+  `app/food/[id].tsx` drops from 1503 to 1234 lines. The component is presentational: the
+  screen still owns the writes, the single `rowEditLatch`, the `editing`/`saving` pair (so
+  the one-editor-open rule and its 4 tests are unchanged), and passes each row only its own
+  `editingField`/`savingField`. `isEditing`/`isSaving`/`toggleEditing` became one
+  `toggleEditor(exp, field)`, which seeds the notes/date drafts the way the inline
+  `startEditing*` ternaries did. JSX, labels and styles moved verbatim; the shared
+  Save/Cancel and chip styles are copied, because the food header still uses them. No new
+  behaviour tests: the 121 food-detail screen tests drive every row control through the
+  component. Mutation check: wiring the Edit notes button to the date editor fails 10 of
+  them. +2 tests come from the per-file colour-literal and placeholder-colour suites
+  picking up the new file.
+
 - v0.5.308 — Refactor: the dashboard moves onto `useScopedLoad` (NEXT_STEPS C16), the last
   reading screen that hand-copied the load-failure state. Decision on the two-keys question:
   one hook call with scope `[familyId, selectedChildId]` is enough. `failedForScope` replaces
