@@ -5,6 +5,17 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.312 — Fix: the Progress per-food list is now ordered deterministically (NEXT_STEPS
+  C15). `calcProgressStats` sorted by `pct` then `current` only, and the Progress foods query
+  has no `orderBy`, so foods past the threshold (all tied at `pct` 1) appeared, and made the
+  top-10 cut, in SQLite's row order. Full ties now fall back to `normalizeNameKey(foodName)`
+  and then `foodId` (duplicate names are allowed). The name comparison is by code unit, not
+  `localeCompare`, so it does not depend on Hermes' Intl support, which nothing here has
+  checked on a device. +1 test in `progress-stats.test.ts` (four foods past the threshold,
+  including a lowercase name and two same-named foods, give the same order from reversed
+  input); it failed before the fix. Mutation check: dropping the id tie-break, or comparing
+  raw names, each fails it. The existing sort test still passes unchanged.
+
 - v0.5.311 — Fix: re-saving an unchanged date on an exposure more than 2 years old no longer
   alerts "Invalid Date" (NEXT_STEPS C14). `handleSaveDate` in `app/food/[id].tsx` ran the
   schema's 2-year bound before its no-op check, so Save on an untouched old row could not

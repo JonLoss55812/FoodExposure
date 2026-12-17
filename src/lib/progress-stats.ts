@@ -1,6 +1,7 @@
 import { type ExposureStage, toFoodCategory } from './constants';
 import { calcExposureProgress, getThresholdForProfile, type FeedingProfile } from './thresholds';
 import { getHighestStage } from './stage';
+import { normalizeNameKey } from './utils';
 
 export interface StatsFood {
   id: string;
@@ -123,7 +124,19 @@ export function calcProgressStats(
       };
     })
     .filter((row) => row.current > 0)
-    .sort((a, b) => b.pct - a.pct || b.current - a.current);
+    // Name, then id, settle full ties: every food past the threshold ties at
+    // pct 1, and the Progress query has no orderBy, so without them the top 10
+    // would depend on SQLite's row order. Code-unit comparison of the
+    // normalised key, not localeCompare, so the order does not hang on the
+    // device's Intl support.
+    .sort((a, b) => {
+      const byProgress = b.pct - a.pct || b.current - a.current;
+      if (byProgress !== 0) return byProgress;
+      const ka = normalizeNameKey(a.foodName);
+      const kb = normalizeNameKey(b.foodName);
+      if (ka !== kb) return ka < kb ? -1 : 1;
+      return a.foodId < b.foodId ? -1 : a.foodId > b.foodId ? 1 : 0;
+    });
 
   const foodsNearTarget = foodProgress.filter(
     (r) => !r.reached && r.pct >= NEAR_TARGET_PCT,

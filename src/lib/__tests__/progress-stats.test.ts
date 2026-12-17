@@ -209,6 +209,27 @@ describe('calcProgressStats', () => {
     expect(stats.foodProgress[2].pct).toBeCloseTo(0.4);
   });
 
+  it('breaks full ties by name, case-insensitively, then by id, so the top 10 does not depend on row order', () => {
+    // The Progress query has no orderBy, and every food past the threshold
+    // ties at pct 1. Without a name tie-break, which 10 show is SQLite's call.
+    const foods = [
+      food({ id: 'z2', name: 'Zucchini', category: 'vegetable' }),
+      food({ id: 'c', name: 'carrot', category: 'vegetable' }),
+      food({ id: 'z1', name: 'Zucchini', category: 'vegetable' }),
+      food({ id: 'b', name: 'Banana', category: 'fruit' }),
+    ];
+    const exposures: StatsExposure[] = [];
+    for (const f of foods) {
+      for (let i = 0; i < 15; i++) exposures.push(expo({ foodId: f.id, stage: 'eat', occurredAt: NOW }));
+    }
+
+    const stats = calcProgressStats(foods, exposures, 'typical', NOW);
+    expect(stats.foodProgress.map((r) => r.foodId)).toEqual(['b', 'c', 'z1', 'z2']);
+    // Input order must not matter.
+    const reversed = calcProgressStats([...foods].reverse(), exposures, 'typical', NOW);
+    expect(reversed.foodProgress.map((r) => r.foodId)).toEqual(['b', 'c', 'z1', 'z2']);
+  });
+
   it('flags foodsNearTarget at >=80% but excludes those that already reached the threshold', () => {
     const foods = [
       food({ id: 'a', name: 'Apple', category: 'fruit' }),       // 12/15 = 0.8 → near
