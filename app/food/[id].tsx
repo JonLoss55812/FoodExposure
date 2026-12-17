@@ -446,24 +446,28 @@ export default function FoodDetailScreen() {
   const handleSaveDate = async (exp: ExposureRow) => {
     if (!rowEditLatch.tryAcquire()) return;
 
-    const parsed = exposureSchema.shape.occurredOn.safeParse(dateDraft);
+    const stored = new Date(exp.occurredAt);
+    // Both no-ops close before validation: a blank draft, and a draft naming
+    // the day already stored. Validating first would reject re-saving a row
+    // older than the schema's 2-year bound, which is for new dates only.
+    // There is no clear-to-null branch because `occurredAt` is NOT NULL; "not
+    // recorded" is not a legal state for this column. Compared as strings, not
+    // via `resolveCorrectedOccurredAt`, which also returns `stored` for
+    // unparseable input and so would close on a typo.
+    const draft = dateDraft.trim();
+    if (!draft || draft === toLocalDateInput(stored)) {
+      rowEditLatch.release();
+      setEditing(null);
+      return;
+    }
+
+    const parsed = exposureSchema.shape.occurredOn.safeParse(draft);
     if (!parsed.success) {
       rowEditLatch.release();
       Alert.alert('Invalid Date', parsed.error.issues[0]?.message ?? 'Please enter a valid date.');
       return;
     }
-    const stored = new Date(exp.occurredAt);
     const next = resolveCorrectedOccurredAt(parsed.data, stored);
-    // Covers both no-ops in one check, deliberately: a draft naming the day
-    // already stored, and a blank draft — `resolveCorrectedOccurredAt` returns
-    // the row's own timestamp for both. There is no clear-to-null branch
-    // because `occurredAt` is NOT NULL; "not recorded" is not a legal state
-    // for this column.
-    if (next.getTime() === stored.getTime()) {
-      rowEditLatch.release();
-      setEditing(null);
-      return;
-    }
 
     const draftDay = parsed.data;
     await saveExposureField(exp, 'date', { occurredAt: next }, {

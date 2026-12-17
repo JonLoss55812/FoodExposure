@@ -5,6 +5,16 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.311 — Fix: re-saving an unchanged date on an exposure more than 2 years old no longer
+  alerts "Invalid Date" (NEXT_STEPS C14). `handleSaveDate` in `app/food/[id].tsx` ran the
+  schema's 2-year bound before its no-op check, so Save on an untouched old row could not
+  close the editor. The blank and same-day no-ops now return first. They compare the trimmed
+  draft with `toLocalDateInput(stored)` rather than hoisting the `resolveCorrectedOccurredAt`
+  check, because that helper returns `stored` for unparseable input too and would close the
+  editor silently on a typo. +2 tests in `id.test.tsx`: a 3-year-old row closes without an
+  alert (failed before the fix), and `2026-9-10` on a 2026-09-10 row still alerts. Mutation
+  check: hoisting the `resolveCorrectedOccurredAt` comparison instead fails 2 tests.
+
 - v0.5.310 — Fix: the Foods tab's Other chip now lists foods whose stored category is not in
   `FOOD_CATEGORIES` (a legacy row from before the v0.5.123–v0.5.131 CHECKs, which are
   fresh-install-only). Such a food already showed the Other badge (`getCategoryConfig`) and

@@ -1941,6 +1941,39 @@ describe('FoodDetailScreen', () => {
       expect(mockDb.writes[0]).toMatchObject({ kind: 'update', values: { occurredAt: new Date(2026, 8, 8) } });
     });
 
+    it('closes without an alert when an unchanged date is older than the schema allows', async () => {
+      // The schema rejects dates over 2 years old, but that bound is for new
+      // entries. Re-saving the date a row already has must stay a no-op, or
+      // every exposure in an aging history becomes un-closable via Save.
+      const now = new Date();
+      const stored = new Date(now.getFullYear() - 3, now.getMonth(), 1, 14, 45);
+      queueLoad(FOOD, [exp('exp-1', 'smell', stored)]);
+      await renderLoaded();
+
+      await openEditor('Smell');
+      await click('Save exposure date');
+
+      await waitFor(() => expect(screen.queryByLabelText('Exposure date')).toBeNull());
+      expect(mockDb.writes).toHaveLength(0);
+      expect(alertSpy).not.toHaveBeenCalled();
+    });
+
+    it('still rejects an unchanged-looking but malformed draft instead of closing', async () => {
+      // The no-op check runs before validation, so it must compare the draft
+      // itself: `resolveCorrectedOccurredAt` returns the stored instant for
+      // unparseable input too, which would close the editor silently.
+      queueLoad(FOOD, [exp('exp-1', 'smell', new Date(2026, 8, 10))]);
+      await renderLoaded();
+
+      await openEditor('Smell');
+      typeDate('2026-9-10');
+      await click('Save exposure date');
+
+      await waitFor(() => expect(alertSpy).toHaveBeenCalled());
+      expect(alertSpy.mock.calls[0][0]).toBe('Invalid Date');
+      expect(mockDb.writes).toHaveLength(0);
+    });
+
     it('writes nothing when the draft is blanked, because occurredAt is NOT NULL', async () => {
       // Unlike notes (v0.5.169) and rating (v0.5.168) there is no clear path:
       // "not recorded" is not a legal state for this column.
