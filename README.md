@@ -40,9 +40,10 @@ npm install
 
 No flags needed. `node_modules/` and `package-lock.json` are gitignored.
 
-`npm audit` reports advisories from 5 root packages (36 advisories on 2026-11-26):
-`decode-uri-component`, `esbuild`, `glob`, `minimatch` and `@expo/cli`'s private zod 3. None
-is fixable without an Expo SDK change. Only `decode-uri-component` is in the app bundle
+`npm audit` reports advisories from 6 root packages (43 advisories on 2026-12-17):
+`decode-uri-component`, `esbuild`, `glob`, `minimatch`, `semver` (nested under expo-router and
+react-native-reanimated) and `@expo/cli`'s private zod 3. None is fixable without an Expo SDK
+change. Only `decode-uri-component` is in the app bundle
 (expo-router → query-string, reachable only through a crafted deep link); the rest are
 build/test tooling — see "Known Limitations" in `CLAUDE.md`. Do not run
 `npm audit fix --force`; its "fix" for `esbuild` is a drizzle-kit downgrade.

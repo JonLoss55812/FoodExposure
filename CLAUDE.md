@@ -65,7 +65,7 @@ src/
 ├── stores/                zustand + MMKV: auth-store, child-store, settings-store
 ├── styles/                Unistyles theme + contrast tests
 ├── test-utils/            mock-db.ts, sqlite-db.ts, mock-theme.ts, screen-helpers.tsx (excluded from coverage)
-└── __mocks__/             jest mock of react-native-unistyles (serves the theme mock-theme.ts selects)
+└── __mocks__/             jest mocks: react-native-unistyles (serves the theme mock-theme.ts selects), expo-sqlite, react-native-mmkv
 
 convex/                    Scaffolded backend — not called by the app
 ```
@@ -215,10 +215,13 @@ configured.
   (`deriveLocalEmailPart`) and `users.email` has no UNIQUE constraint.
 - **Charts are simple** — bars and tiles, no time-series plots.
 - **Date entry is free text** (`YYYY-MM-DD`), not a picker; no date-picker package is installed.
-- **`npm audit` reports advisories from 5 roots (36 on 2026-11-21), none fixable without an SDK change**
-  (see `.planning/pusher/dependencies-2026-11-21.md`). `decode-uri-component`
+- **`npm audit` reports advisories from 6 roots (43 on 2026-12-17), none fixable without an SDK change**
+  (5 roots / 36 in `.planning/pusher/dependencies-2026-11-21.md`; `semver` appeared since). `decode-uri-component`
   (fix is ESM-only, v0.5.165), `esbuild` (fix is a drizzle-kit downgrade), and `glob`,
-  `minimatch`, plus `@expo/cli`'s private zod 3 (fixes need Expo SDK 58). The app's
+  `minimatch`, plus `@expo/cli`'s private zod 3 (fixes need Expo SDK 58). `semver` <7.8.6 is
+  nested under expo-router (only its `doctor.js` entry uses it) and react-native-reanimated
+  (only its version-check scripts); npm's fix is expo-router 58 or reanimated 4.8.1, which is
+  past the pinned 4.2.1. The app's
   own zod is 4.6.7, which is patched. `decode-uri-component` is the only one in the app bundle
   (expo-router → query-string; reachable only through a crafted deep link); the rest are build/test tooling.
 - **Bun ignores the nested `xcode → uuid` override** in `package.json`. npm applies it, but
