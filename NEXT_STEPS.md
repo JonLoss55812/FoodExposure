@@ -1,6 +1,6 @@
 # NEXT_STEPS.md
 
-Reviewed at: v0.5.310. 1339 tests pass across 79 suites. `npx tsc --noEmit` and
+Reviewed at: v0.5.312. 1342 tests pass across 79 suites. `npx tsc --noEmit` and
 `npx tsc --noEmit --noUnusedLocals` are both clean.
 
 This file lists only **open** work. At v0.5.240 it was cut from a 72 KB session log, which
@@ -131,21 +131,6 @@ on an item, because this file has lagged behind the code before.
     child's data (v0.5.268). Checked again at v0.5.281: a superseded load reads
     `selectedChildId` from the store *after* its first await, so it loads the new child too.
 
-14. **Re-saving an unchanged date on an exposure more than 2 years old shows "Invalid Date".**
-    `handleSaveDate` in `app/food/[id].tsx` runs `exposureSchema.shape.occurredOn` (which
-    rejects dates over 2 years old) *before* its no-op check. Opening the date editor on such
-    a row and tapping Save without a change alerts instead of closing. The fix is to move
-    the unchanged-date return above the validation. The test goes in
-    `app/food/__tests__/[id].test.tsx` with a fixture more than 2 years before `Date.now()`.
-    Found 2026-12-15 by reading the code, not reproduced. This will start to bite as real
-    histories age.
-15. **The Progress top-10 list has no tie-break beyond input order.** `calcProgressStats`
-    sorts by `pct` then `current`, and the Progress foods query has no `orderBy`. Foods past
-    the threshold all tie at `pct = 1`, so which 10 show depends on SQLite's row order.
-    A `|| a.foodName.localeCompare(b.foodName)` tie-break would make it deterministic.
-    `progress-stats.test.ts:194` pins input order today, so update that test with the fix.
-    Low severity.
-
 ### Caveats for future callers
 
 - To test a second tab focus, use the `mockFocus.callback` seam in `index.test.tsx` and
@@ -208,6 +193,10 @@ on an item, because this file has lagged behind the code before.
 - The tab layout repairs the child selection on mount and when `familyId` changes, but not
   on focus. Settings Delete Child calls `ensureSelection(remaining)` itself, and any new
   delete path must do the same.
+- A no-op check in an edit handler must run *before* schema validation, or a bound meant
+  for new values (the 2-year date limit) blocks re-saving an old row (v0.5.311). Compare the
+  draft string, not a resolver's output: `resolveCorrectedOccurredAt` returns `stored` for
+  unparseable input too.
 - A per-row editor that moves a row must sort with `compareExposuresNewestFirst`, not by
   subtracting `occurredAt` values.
 - Before adding anything keyed by `selectedChildId`, grep for it. The new code must either
