@@ -32,9 +32,13 @@ jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
   useFocusEffect: (cb: () => void) => {
     const { useEffect } = jest.requireActual('react');
+    mockFocus.callback = cb;
     useEffect(cb, [cb]);
   },
 }));
+// The latest focus callback, so a test can drive a second focus (returning
+// to the tab) the way `log.test.tsx` and `settings.test.tsx` do.
+const mockFocus: { callback: (() => void) | null } = { callback: null };
 
 let mockDb: MockDb;
 jest.mock('@/src/db/client', () => ({
@@ -116,6 +120,7 @@ describe('ProgressScreen', () => {
 
   beforeEach(() => {
     mockDb = createMockDb();
+    mockFocus.callback = null;
     jest.clearAllMocks();
     alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -331,6 +336,41 @@ describe('ProgressScreen', () => {
 
     await waitFor(() => expect(screen.getByText('Total Exposures')).toBeTruthy());
     expect(statValue('Total Exposures')).toBe('2');
+  });
+
+  // Progress has no pull-to-refresh: returning to the tab after logging on Log
+  // is the only way new exposures reach these stats.
+  it('reloads the stats when the tab is focused again', async () => {
+    queueLoad([food({ id: 'food-1', name: 'Apple' })], exposuresFor('food-1', 2));
+    renderScreen();
+    await waitFor(() => expect(screen.getByText('Total Exposures')).toBeTruthy());
+    expect(statValue('Total Exposures')).toBe('2');
+
+    queueLoad(
+      [food({ id: 'food-1', name: 'Apple' }), food({ id: 'food-2', name: 'Pear' })],
+      [...exposuresFor('food-1', 2), exposure({ id: 'pear-1', foodId: 'food-2' })],
+    );
+    await act(async () => {
+      mockFocus.callback?.();
+    });
+
+    await waitFor(() => expect(statValue('Total Exposures')).toBe('3'));
+    expect(statValue('Foods Tried')).toBe('2');
+  });
+
+  it('keeps the stats when a refocus reload fails', async () => {
+    queueLoad([food({ id: 'food-1', name: 'Apple' })], exposuresFor('food-1', 3));
+    renderScreen();
+    await waitFor(() => expect(screen.getByText('Total Exposures')).toBeTruthy());
+
+    mockDb.failReads(new Error('db down'));
+    await act(async () => {
+      mockFocus.callback?.();
+    });
+
+    await waitFor(() => expect(alertSpy).toHaveBeenCalled());
+    expect(statValue('Total Exposures')).toBe('3');
+    expect(screen.queryByText("Couldn't Load Progress")).toBeNull();
   });
 
   // Progress never names the child, so stale stats would pass silently as the

@@ -33,9 +33,13 @@ jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
   useFocusEffect: (cb: () => void) => {
     const { useEffect } = jest.requireActual('react');
+    mockFocus.callback = cb;
     useEffect(cb, [cb]);
   },
 }));
+// The latest focus callback, so a test can drive a second focus (returning
+// to the tab) the way `log.test.tsx` and `settings.test.tsx` do.
+const mockFocus: { callback: (() => void) | null } = { callback: null };
 
 // jsdom has no pull gesture, and FlashList never renders a custom
 // `refreshControl` there, so record the element the screen hands it; a test
@@ -114,6 +118,7 @@ describe('FoodsScreen', () => {
 
   beforeEach(() => {
     mockDb = createMockDb();
+    mockFocus.callback = null;
     jest.clearAllMocks();
     alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -383,6 +388,22 @@ describe('FoodsScreen', () => {
     expect(screen.getByText('Broccoli')).toBeTruthy();
     expect(screen.getByText('1/15')).toBeTruthy();
     expect(mockRefreshControl?.props.refreshing).toBe(false);
+  });
+
+  // Returning to the tab is how a food added on Add Food or an exposure logged
+  // on Log reaches this list; pull-to-refresh is the manual fallback.
+  it('reloads the list and counts when the tab is focused again', async () => {
+    queueLoad([APPLE]);
+    renderScreen();
+    await waitFor(() => expect(screen.getByText('0/15')).toBeTruthy());
+
+    queueLoad([APPLE, BROCCOLI], [{ foodId: APPLE.id, stage: 'taste' }]);
+    await act(async () => {
+      mockFocus.callback?.();
+    });
+
+    await waitFor(() => expect(screen.getByText('Broccoli')).toBeTruthy());
+    expect(screen.getByText('1/15')).toBeTruthy();
   });
 
   // The cards' counts are per child and the screen never names the child, so

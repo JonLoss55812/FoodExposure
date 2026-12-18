@@ -5,6 +5,16 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.314 — Test: the Foods and Progress tabs now have refocus tests (NEXT_STEPS caveat:
+  both still mocked `useFocusEffect` as run-once). Both test files gain the `mockFocus`
+  seam from `log.test.tsx`/`settings.test.tsx`, reset in `beforeEach`. +3 tests: Foods
+  reloads its list and counts on a second focus; Progress reloads its stats on a second
+  focus (it has no pull-to-refresh, so this is the only way an exposure logged on Log
+  reaches it); and a failed refocus reload keeps Progress's stats rather than showing the
+  failed state (the v0.5.282 rule, previously exercised only through a profile change).
+  Mutation check: replacing either screen's `useFocusEffect` with a mount-only `useEffect`
+  fails all 3.
+
 - v0.5.313 — Refactor: the four food-detail row editors (stage, rating, notes, date) moved
   out of `app/food/[id].tsx` into `useExposureRowEdits` (`src/lib/use-exposure-row-edits.ts`),
   the "next cut" NEXT_STEPS C1 named after v0.5.309 pulled out the presentational rows. The
