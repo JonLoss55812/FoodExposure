@@ -1,6 +1,6 @@
 # NEXT_STEPS.md
 
-Reviewed at: v0.5.312. 1342 tests pass across 79 suites. `npx tsc --noEmit` and
+Reviewed at: v0.5.314. 1345 tests pass across 79 suites. `npx tsc --noEmit` and
 `npx tsc --noEmit --noUnusedLocals` are both clean.
 
 This file lists only **open** work. At v0.5.240 it was cut from a 72 KB session log, which
@@ -89,12 +89,12 @@ on an item, because this file has lagged behind the code before.
 
    A hook has to keep all of these behaviours. v0.5.238's tests catch half of them if they
    are lost (`.planning/pusher/tests-2026-10-28.md`). Budget a whole session.
-   The four row editors already share `saveExposureField` (v0.5.298), so the hook needs
-   to cover only the food-level writes: rename, category, preparation, safe toggle, bump,
-   merge and the two deletes. The rows themselves are already out, as the presentational
-   `ExposureHistoryRow` (v0.5.309, which took the file from 1503 to 1234 lines). The screen still owns
-   their handlers. Moving those handlers out too (a `useExposureRowEdits` hook) is the
-   next cut, and it is separate from the food-level hook.
+   The four row editors are already out: the presentational `ExposureHistoryRow`
+   (v0.5.309) and their handlers in `useExposureRowEdits` (v0.5.313, which took the file
+   to 988 lines). The hook needs to cover only the food-level writes: rename, category,
+   preparation, safe toggle, bump, merge and the two deletes. Single-exposure delete
+   (`exposureLatch`, `deletingExposureId`) is still on the screen; it could join
+   `useExposureRowEdits`, but `rowBusy` reads both, so move them together.
 2. **`handleDeleteFood` guards on the `deleting` state, not on `deleteLatch.busy`.** The
    merge and delete-exposure handlers use `.busy`. A double tap can open two confirm
    dialogs, but the latch inside the callback still allows only one delete, so this is
@@ -133,9 +133,9 @@ on an item, because this file has lagged behind the code before.
 
 ### Caveats for future callers
 
-- To test a second tab focus, use the `mockFocus.callback` seam in `index.test.tsx` and
-  `settings.test.tsx` (v0.5.288) and `log.test.tsx` (v0.5.289). `foods` and `progress`
-  tests still mock `useFocusEffect` as a run-once effect; copy the seam there if a test needs a refocus.
+- To test a second tab focus, use the `mockFocus.callback` seam. All five tab test files
+  have it (`foods`/`progress` since v0.5.314); the `*-family-scope` and `*-real-sql`
+  files still mock `useFocusEffect` as run-once.
 
 - FlashList under jsdom never renders a custom `refreshControl`, so mocking
   `RefreshControl` from `react-native` captures nothing. To drive pull-to-refresh, wrap
