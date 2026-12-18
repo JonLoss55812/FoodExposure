@@ -5,6 +5,17 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.313 — Refactor: the four food-detail row editors (stage, rating, notes, date) moved
+  out of `app/food/[id].tsx` into `useExposureRowEdits` (`src/lib/use-exposure-row-edits.ts`),
+  the "next cut" NEXT_STEPS C1 named after v0.5.309 pulled out the presentational rows. The
+  hook owns the open/saving pair, both drafts, the shared `rowEditLatch`,
+  `saveExposureField` and the four handlers; the screen keeps the list and passes
+  `setExposuresList` in, so every patch stays functional (v0.5.207). The code moved
+  verbatim; only the wiring changed. The screen drops from 1238 to 988 lines. No new tests:
+  the 118 `id.test.tsx` tests drive the hook through the screen, and all 1342 still pass.
+  Mutation check: dropping the date editor's re-sort inside the hook fails 2 of them. The
+  food-level `useGuardedWrite` hook (C1 proper) is still open.
+
 - v0.5.312 — Fix: the Progress per-food list is now ordered deterministically (NEXT_STEPS
   C15). `calcProgressStats` sorted by `pct` then `current` only, and the Progress foods query
   has no `orderBy`, so foods past the threshold (all tied at `pct` 1) appeared, and made the
