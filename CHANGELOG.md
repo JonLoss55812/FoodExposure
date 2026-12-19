@@ -5,6 +5,20 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.315 — Refactor: the single-exposure delete moved from `app/food/[id].tsx` into
+  `useExposureRowEdits`, with `rowBusy` (NEXT_STEPS C1 sub-item). `rowBusy` reads both the
+  row-edit `saving` state and the delete's in-flight id, so the two had to move together.
+  The hook now owns `deleteLatch` (was the screen's `exposureLatch`), `deletingId` and
+  `deleteRow(exp, foodName)`. The handler moved verbatim except that the food name is now a
+  parameter, which replaced the screen's `!food` guard: rows only render with a loaded
+  food. The latch is still acquired inside the confirm callback. The screen drops from 988
+  to 939 lines, and its only remaining writes are food-level: rename, category,
+  preparation, safe toggle, bump, merge and Delete Food. No new tests: the 118
+  `id.test.tsx` tests drive the delete through the screen and all 1345 still pass.
+  Mutation check: dropping the list patch after the delete fails 4 of them. Dropping
+  `deletingId !== null` from `rowBusy` fails none. That gap existed before the move, like the
+  `saving` term listed in NEXT_STEPS D.
+
 - v0.5.314 — Test: the Foods and Progress tabs now have refocus tests (NEXT_STEPS caveat:
   both still mocked `useFocusEffect` as run-once). Both test files gain the `mockFocus`
   seam from `log.test.tsx`/`settings.test.tsx`, reset in `beforeEach`. +3 tests: Foods

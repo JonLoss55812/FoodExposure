@@ -13,7 +13,7 @@ import { STAGE_CONFIG, CATEGORY_CONFIG, FOOD_CATEGORIES, PREPARATIONS, getCatego
 import type { FoodCategory } from '@/src/lib/constants';
 import { getNextStage, canBumpStage, getHighestStage } from '@/src/lib/stage';
 import { getThresholdForProfile } from '@/src/lib/thresholds';
-import { generateId, formatDate } from '@/src/lib/utils';
+import { generateId } from '@/src/lib/utils';
 import { deleteFoodCascade } from '@/src/lib/cascade-delete';
 import { describeMergeOutcome, mergeFoods } from '@/src/lib/merge-foods';
 import { findDuplicateFood } from '@/src/lib/food-partition';
@@ -58,7 +58,6 @@ export default function FoodDetailScreen() {
   const [savingCategory, setSavingCategory] = useState(false);
   const [editingPrep, setEditingPrep] = useState(false);
   const [savingPrep, setSavingPrep] = useState(false);
-  const [deletingExposureId, setDeletingExposureId] = useState<string | null>(null);
   const {
     editing,
     saving,
@@ -72,6 +71,9 @@ export default function FoodDetailScreen() {
     selectRating,
     saveNotes,
     saveDate,
+    deletingId: deletingExposureId,
+    deleteRow,
+    rowBusy,
   } = useExposureRowEdits(setExposuresList);
   const [nameDraft, setNameDraft] = useState('');
   const [savingName, setSavingName] = useState(false);
@@ -83,7 +85,6 @@ export default function FoodDetailScreen() {
   const categoryLatch = useRef(createInFlightLatch()).current;
   const prepLatch = useRef(createInFlightLatch()).current;
   const safeFoodLatch = useRef(createInFlightLatch()).current;
-  const exposureLatch = useRef(createInFlightLatch()).current;
 
   const fetchData = useCallback(async () => {
     if (!id || !familyId) return; // narrows; `enabled` gates the call
@@ -193,50 +194,6 @@ export default function FoodDetailScreen() {
       bumpLatch.release();
       setBumping(false);
     }
-  };
-
-  /**
-   * Remove a single mis-logged exposure. Without this the only removal path is
-   * the v0.5.138 Delete Food cascade, which discards every exposure for the food
-   * across every child — so correcting one double-tap cost the whole history the
-   * acceptance threshold is counted from.
-   */
-  const handleDeleteExposure = (exp: ExposureRow) => {
-    if (!food || exposureLatch.busy) return;
-    const when = formatDate(new Date(exp.occurredAt));
-    Alert.alert(
-      'Delete Exposure?',
-      `This ${STAGE_CONFIG[exp.stage]?.label ?? exp.stage} exposure of ${food.name}` +
-        `${when ? ` from ${when}` : ''} will be permanently deleted.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            if (!exposureLatch.tryAcquire()) return;
-            setDeletingExposureId(exp.id);
-            try {
-              await db.delete(schema.exposures).where(eq(schema.exposures.id, exp.id));
-              // Patch locally rather than reloading — this screen loads in a
-              // useEffect, not on focus. Recomputing the highest stage is the
-              // load-bearing half: deleting the row that established it must
-              // move the "Bump to X" target back down.
-              // Functional: the one-tap Bump is not gated by `rowBusy` and
-              // reloads the list, so a list captured when this delete started
-              // would drop a bump that landed in between (v0.5.207).
-              setExposuresList((rows) => rows.filter((row) => row.id !== exp.id));
-            } catch (err) {
-              console.error('Failed to delete exposure:', err);
-              Alert.alert('Error', 'Failed to delete exposure. Please try again.');
-            } finally {
-              exposureLatch.release();
-              setDeletingExposureId(null);
-            }
-          },
-        },
-      ]
-    );
   };
 
   const handleToggleSafeFood = async () => {
@@ -467,12 +424,6 @@ export default function FoodDetailScreen() {
     );
   };
 
-  /**
-   * Any in-flight per-row write disables every row action. The editors patch
-   * `exposuresList` rather than reloading, so two concurrent writes would race
-   * on the same list and one would clobber the other with no on-screen cue.
-   */
-  const rowBusy = deletingExposureId !== null || saving !== null;
   // A failed refresh for the same child keeps its (still correct) history.
   // With none of this child's to show, the progress, the bump target and the
   // list would all be another child's (or a blank read as "no exposures").
@@ -760,7 +711,7 @@ export default function FoodDetailScreen() {
               onSelectRating={(rating) => selectRating(exp, rating)}
               onSaveNotes={() => saveNotes(exp)}
               onSaveDate={() => saveDate(exp)}
-              onDelete={() => handleDeleteExposure(exp)}
+              onDelete={() => deleteRow(exp, food.name)}
             />
           ))
         )}

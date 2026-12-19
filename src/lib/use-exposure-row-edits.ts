@@ -4,8 +4,13 @@ import { eq } from 'drizzle-orm';
 import { db } from '@/src/db/client';
 import * as schema from '@/src/db/schema';
 import type { ExposureEditField } from '@/src/components/ExposureHistoryRow';
-import type { ExposureStage } from '@/src/lib/constants';
-import { isBeforeDateOfBirth, resolveCorrectedOccurredAt, toLocalDateInput } from '@/src/lib/utils';
+import { STAGE_CONFIG, type ExposureStage } from '@/src/lib/constants';
+import {
+  formatDate,
+  isBeforeDateOfBirth,
+  resolveCorrectedOccurredAt,
+  toLocalDateInput,
+} from '@/src/lib/utils';
 import { exposureSchema } from '@/src/lib/validation';
 import { createInFlightLatch } from '@/src/lib/in-flight';
 import { compareExposuresNewestFirst } from '@/src/lib/exposure-order';
@@ -22,11 +27,12 @@ type ExposureRow = ExposureHistoryEntry;
 type ExposureEdit = { id: string; field: ExposureEditField };
 
 /**
- * The four per-row editors on the food-detail history list (stage, rating,
- * notes, date), lifted out of `app/food/[id].tsx` (NEXT_STEPS C1). The screen
- * owns the list; this owns which row is open, the drafts, the shared latch and
- * the writes, and patches the list through `setExposuresList`. The food-level
- * writes (rename, category, bump, merge, deletes) stay on the screen.
+ * The per-row writes on the food-detail history list — the four editors
+ * (stage, rating, notes, date) and the single-exposure delete — lifted out of
+ * `app/food/[id].tsx` (NEXT_STEPS C1). The screen owns the list; this owns
+ * which row is open, the drafts, the latches and the writes, and patches the
+ * list through `setExposuresList`. The food-level writes (rename, category,
+ * bump, merge, Delete Food) stay on the screen.
  */
 export function useExposureRowEdits(
   setExposuresList: Dispatch<SetStateAction<ExposureRow[]>>,
@@ -34,7 +40,7 @@ export function useExposureRowEdits(
   // One open editor and one in-flight write across the whole history list,
   // rather than a pair of ids per field. Four fields on an exposure row are
   // correctable (v0.5.167-v0.5.171) and only one can ever be open or saving at
-  // a time — the screen's `rowBusy` disables every row action while any write is in
+  // a time — `rowBusy` (returned below) disables every row action while any write is in
   // flight, precisely because the editors patch `exposuresList` instead of
   // reloading. Eight booleans-by-id encoded that invariant only by convention;
   // this pair makes it unrepresentable to have two rows open at once.
@@ -61,6 +67,8 @@ export function useExposureRowEdits(
   // construction (see `rowBusy`), so four separate latches only let a bug in
   // that gating go unnoticed.
   const rowEditLatch = useRef(createInFlightLatch()).current;
+  const deleteLatch = useRef(createInFlightLatch()).current;
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   /**
    * The write half shared by the four row editors. The caller has already
@@ -289,6 +297,51 @@ export function useExposureRowEdits(
     });
   };
 
+  /**
+   * Remove a single mis-logged exposure. Without this the only removal path is
+   * the v0.5.138 Delete Food cascade, which discards every exposure for the food
+   * across every child — so correcting one double-tap cost the whole history the
+   * acceptance threshold is counted from. The latch is acquired inside the
+   * confirm callback, not here (the CLAUDE.md confirm-dialog rule).
+   */
+  const handleDeleteExposure = (exp: ExposureRow, foodName: string) => {
+    if (deleteLatch.busy) return;
+    const when = formatDate(new Date(exp.occurredAt));
+    Alert.alert(
+      'Delete Exposure?',
+      `This ${STAGE_CONFIG[exp.stage]?.label ?? exp.stage} exposure of ${foodName}` +
+        `${when ? ` from ${when}` : ''} will be permanently deleted.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            if (!deleteLatch.tryAcquire()) return;
+            setDeletingId(exp.id);
+            try {
+              await db.delete(schema.exposures).where(eq(schema.exposures.id, exp.id));
+              // Patch locally rather than reloading — this screen loads in a
+              // useEffect, not on focus. `highestStage` is derived from the
+              // list, so deleting the row that established it moves the
+              // "Bump to X" target back down.
+              // Functional: the one-tap Bump is not gated by `rowBusy` and
+              // reloads the list, so a list captured when this delete started
+              // would drop a bump that landed in between (v0.5.207).
+              setExposuresList((rows) => rows.filter((row) => row.id !== exp.id));
+            } catch (err) {
+              console.error('Failed to delete exposure:', err);
+              Alert.alert('Error', 'Failed to delete exposure. Please try again.');
+            } finally {
+              deleteLatch.release();
+              setDeletingId(null);
+            }
+          },
+        },
+      ]
+    );
+  };
+
   return {
     editing,
     saving,
@@ -302,5 +355,13 @@ export function useExposureRowEdits(
     selectRating: handleSelectExposureRating,
     saveNotes: handleSaveNotes,
     saveDate: handleSaveDate,
+    deletingId,
+    deleteRow: handleDeleteExposure,
+    /**
+     * Any in-flight per-row write disables every row action. The editors patch
+     * `exposuresList` rather than reloading, so two concurrent writes would race
+     * on the same list and one would clobber the other with no on-screen cue.
+     */
+    rowBusy: deletingId !== null || saving !== null,
   };
 }
