@@ -5,6 +5,20 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.316 — Test: `useExposureRowEdits` now has tests that run against real SQL
+  (`src/lib/__tests__/use-exposure-row-edits-sqlite.test.ts`, `renderHook` over
+  `createSqliteDb()` and `seedTwoFamilies`). The food-detail screen tests drive these
+  writes through `createMockDb()`, which never evaluates a `where`, so they could not tell
+  which row a write hit. +5 tests: a stage, rating or notes correction changes only the
+  edited exposure; a date correction is checked against the row's own child's date of
+  birth (Emma's row accepts a day that Leo's row rejects, and Leo's row is left unchanged
+  with its editor still open); a confirmed delete removes only that row from SQLite and
+  from the list. Mutation check: dropping the update's `where` fails 4; dropping the
+  date-of-birth read's `where` fails 1; dropping the delete's `where` fails 1; disabling
+  the date-of-birth check fails 1. The screen tests also fail when a `where` is dropped,
+  but only because the fake builder needs a `.where()` call. They do not check which
+  row a write hit.
+
 - v0.5.315 — Refactor: the single-exposure delete moved from `app/food/[id].tsx` into
   `useExposureRowEdits`, with `rowBusy` (NEXT_STEPS C1 sub-item). `rowBusy` reads both the
   row-edit `saving` state and the delete's in-flight id, so the two had to move together.
