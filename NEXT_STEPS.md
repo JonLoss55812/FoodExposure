@@ -1,6 +1,6 @@
 # NEXT_STEPS.md
 
-Reviewed at: v0.5.314. 1345 tests pass across 79 suites. `npx tsc --noEmit` and
+Reviewed at: v0.5.316. 1350 tests pass across 80 suites. `npx tsc --noEmit` and
 `npx tsc --noEmit --noUnusedLocals` are both clean.
 
 This file lists only **open** work. At v0.5.240 it was cut from a 72 KB session log, which
@@ -89,12 +89,12 @@ on an item, because this file has lagged behind the code before.
 
    A hook has to keep all of these behaviours. v0.5.238's tests catch half of them if they
    are lost (`.planning/pusher/tests-2026-10-28.md`). Budget a whole session.
-   The four row editors are already out: the presentational `ExposureHistoryRow`
-   (v0.5.309) and their handlers in `useExposureRowEdits` (v0.5.313, which took the file
-   to 988 lines). The hook needs to cover only the food-level writes: rename, category,
-   preparation, safe toggle, bump, merge and the two deletes. Single-exposure delete
-   (`exposureLatch`, `deletingExposureId`) is still on the screen; it could join
-   `useExposureRowEdits`, but `rowBusy` reads both, so move them together.
+   Every per-row write is already out: the presentational `ExposureHistoryRow`
+   (v0.5.309), and the four editors plus the single-exposure delete and `rowBusy` in
+   `useExposureRowEdits` (v0.5.313/v0.5.315; the screen is at 939 lines). The hook needs
+   to cover only the food-level writes: rename, category, preparation, safe toggle, bump,
+   merge and Delete Food. `use-exposure-row-edits-sqlite.test.ts` (v0.5.316) is the model
+   for a real-SQL test of the new hook.
 2. **`handleDeleteFood` guards on the `deleting` state, not on `deleteLatch.busy`.** The
    merge and delete-exposure handlers use `.busy`. A double tap can open two confirm
    dialogs, but the latch inside the callback still allows only one delete, so this is
@@ -229,7 +229,8 @@ on an item, because this file has lagged behind the code before.
   component is ever extracted.
 - **Some mutations cannot be caught, so do not write tests for them:**
   - second taps on the in-flight latches, which `in-flight.test.ts` already covers
-  - the `saving !== null` term in `rowBusy`, and the field check in `isSaving`
+  - the `saving !== null` and `deletingId !== null` terms in `rowBusy`, and the field
+    check in `isSaving`
   - the food load's `!familyId` early return
   - the `?? 15` fallback on the threshold tag
   - `DatabaseProvider`'s spinner colour, which react-native-web does not expose
