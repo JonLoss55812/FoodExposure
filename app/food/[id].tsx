@@ -12,7 +12,6 @@ import { useSettingsStore } from '@/src/stores/settings-store';
 import { STAGE_CONFIG, CATEGORY_CONFIG, FOOD_CATEGORIES, PREPARATIONS, getCategoryConfig } from '@/src/lib/constants';
 import { getNextStage, canBumpStage, getHighestStage } from '@/src/lib/stage';
 import { getThresholdForProfile } from '@/src/lib/thresholds';
-import { generateId } from '@/src/lib/utils';
 import { deleteFoodCascade } from '@/src/lib/cascade-delete';
 import { describeMergeOutcome, mergeFoods } from '@/src/lib/merge-foods';
 import { findDuplicateFood } from '@/src/lib/food-partition';
@@ -21,6 +20,7 @@ import { createInFlightLatch } from '@/src/lib/in-flight';
 import { useScopedLoad } from '@/src/lib/use-scoped-load';
 import { useExposureRowEdits, type ExposureHistoryEntry } from '@/src/lib/use-exposure-row-edits';
 import { useFoodFieldEdits } from '@/src/lib/use-food-field-edits';
+import { useBumpStage } from '@/src/lib/use-bump-stage';
 import { EXPOSURES_NEWEST_FIRST } from '@/src/lib/exposure-order';
 
 // A render error here stays inside this screen, keeping the navigator (tab bar,
@@ -51,7 +51,6 @@ export default function FoodDetailScreen() {
   // single-exposure delete, the bump's reload) moves the "Bump to X" target
   // with it, and a separately-set copy could only drift from the list.
   const highestStage = useMemo(() => getHighestStage(exposuresList), [exposuresList]);
-  const [bumping, setBumping] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [editingName, setEditingName] = useState(false);
   const {
@@ -73,8 +72,7 @@ export default function FoodDetailScreen() {
   } = useExposureRowEdits(setExposuresList);
   const [nameDraft, setNameDraft] = useState('');
   const [savingName, setSavingName] = useState(false);
-  // `bumping`/`deleting` lag a render behind the tap; the latches are synchronous.
-  const bumpLatch = useRef(createInFlightLatch()).current;
+  // `deleting` lags a render behind the tap; the latches are synchronous.
   const deleteLatch = useRef(createInFlightLatch()).current;
   const renameLatch = useRef(createInFlightLatch()).current;
   const mergeLatch = useRef(createInFlightLatch()).current;
@@ -151,54 +149,14 @@ export default function FoodDetailScreen() {
     loadData();
   }, [loadData]);
 
-  const handleBumpStage = async () => {
-    if (!id || !familyId || !selectedChildId) return;
-    const next = getNextStage(highestStage);
-    if (!next) return;
-    if (!bumpLatch.tryAcquire()) return;
-
-    setBumping(true);
-    try {
-      // `selectedChildId` is persisted in MMKV and this screen never repairs
-      // it. A stale id from another family names a child row that exists, so
-      // the foreign key passes and the insert would land this family's food in
-      // that child's history (the v0.5.200 Log-form defect). Check first.
-      const ownChild = await db
-        .select({ id: schema.children.id })
-        .from(schema.children)
-        .where(and(
-          eq(schema.children.id, selectedChildId),
-          eq(schema.children.familyId, familyId),
-        ));
-      if (ownChild.length === 0) {
-        Alert.alert('No child selected', 'Select a child on the dashboard, then try again.');
-        return;
-      }
-      await db.insert(schema.exposures).values({
-        id: generateId(),
-        childId: selectedChildId,
-        foodId: id,
-        stage: next,
-        rating: null,
-        preparation: null,
-        temperature: null,
-        texture: null,
-        mealType: null,
-        setting: null,
-        notes: null,
-        loggedBy: userId,
-        occurredAt: new Date(),
-        createdAt: new Date(),
-      });
-      await loadData();
-    } catch (err) {
-      console.error('Failed to bump stage:', err);
-      Alert.alert('Error', 'Failed to bump stage. Please try again.');
-    } finally {
-      bumpLatch.release();
-      setBumping(false);
-    }
-  };
+  const { bumping, bumpStage: handleBumpStage } = useBumpStage({
+    foodId: id,
+    familyId,
+    selectedChildId,
+    userId,
+    highestStage,
+    onBumped: loadData,
+  });
 
   const startEditingName = () => {
     if (!food) return;

@@ -5,6 +5,18 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.318 — Refactor + test: the food-detail "Bump to X" write moves out of
+  `app/food/[id].tsx` into `useBumpStage` (`src/lib/use-bump-stage.ts`), another NEXT_STEPS
+  C1 slice. The body is unchanged, including the v0.5.200-style own-child check before the
+  insert; the screen passes `loadData` as `onBumped`. +5 tests in
+  `use-bump-stage-sqlite.test.ts` over `createSqliteDb()`. The key case: a stale child id
+  from another family (`c9`, which exists, so the foreign key alone would accept it) logs
+  nothing. The mock db could not show that, because it never evaluates the family
+  predicate. Mutations caught: dropping the family predicate, skipping the own-child
+  check, writing `highestStage` instead of the next stage, skipping the reload, dropping
+  `loggedBy`, and removing the at-last-stage early return (the test asserts no Alert, since
+  without the return the NULL-stage insert fails into the error Alert). There is no
+  second-tap test, per NEXT_STEPS D.
 - v0.5.317 — Refactor + test: the category, default-preparation and safe-food writes
   move out of `app/food/[id].tsx` into `useFoodFieldEdits` (`src/lib/use-food-field-edits.ts`),
   the next slice of NEXT_STEPS C1 after the row edits (v0.5.313/v0.5.315). The bodies move
