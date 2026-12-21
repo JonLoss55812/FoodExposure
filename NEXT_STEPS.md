@@ -1,6 +1,6 @@
 # NEXT_STEPS.md
 
-Reviewed at: v0.5.316. 1350 tests pass across 80 suites. `npx tsc --noEmit` and
+Reviewed at: v0.5.318. 1361 tests pass across 82 suites. `npx tsc --noEmit` and
 `npx tsc --noEmit --noUnusedLocals` are both clean.
 
 This file lists only **open** work. At v0.5.240 it was cut from a 72 KB session log, which
@@ -81,20 +81,22 @@ on an item, because this file has lagged behind the code before.
 
 ## C. Code work that fits in a session
 
-1. **Extract a `useGuardedWrite` hook from `app/food/[id].tsx`** (critique #3). The file has
-   nine latches, and their release paths differ:
-   - the no-op returns in category and rename release early;
+1. **Finish moving the food-level writes out of `app/food/[id].tsx`** (critique #3). Done so
+   far: the per-row writes in `useExposureRowEdits` (v0.5.313/v0.5.315), category,
+   preparation and safe toggle in `useFoodFieldEdits` (v0.5.317), and Bump in `useBumpStage`
+   (v0.5.318). The screen is at 819 lines. Rename, merge and Delete Food are left. They
+   belong in one hook, because rename's "Already Added" Alert calls `handleMergeInto`.
+   Keep their release paths as they are:
+   - rename's invalid-name and unchanged-name returns release early;
    - Delete Food releases only on failure, because success navigates away;
-   - the confirm-dialog handlers acquire inside the Alert callback.
+   - the merge and delete confirm handlers acquire inside the Alert callback.
 
-   A hook has to keep all of these behaviours. v0.5.238's tests catch half of them if they
-   are lost (`.planning/pusher/tests-2026-10-28.md`). Budget a whole session.
-   Every per-row write is already out: the presentational `ExposureHistoryRow`
-   (v0.5.309), and the four editors plus the single-exposure delete and `rowBusy` in
-   `useExposureRowEdits` (v0.5.313/v0.5.315; the screen is at 939 lines). The hook needs
-   to cover only the food-level writes: rename, category, preparation, safe toggle, bump,
-   merge and Delete Food. `use-exposure-row-edits-sqlite.test.ts` (v0.5.316) is the model
-   for a real-SQL test of the new hook.
+   The hook would need `router` and `food`. v0.5.238's screen tests catch about half of
+   these release paths if one is lost (`.planning/pusher/tests-2026-10-28.md`). Model the
+   real-SQL test on `use-food-field-edits-sqlite.test.ts`: the rename's sibling read is
+   family-scoped, so check that a same-named food in *another* family does not trigger
+   "Already Added". A generic `useGuardedWrite` was the original idea. Three hooks now
+   share the latch + try/finally shape without one, so it is optional.
 2. **`handleDeleteFood` guards on the `deleting` state, not on `deleteLatch.busy`.** The
    merge and delete-exposure handlers use `.busy`. A double tap can open two confirm
    dialogs, but the latch inside the callback still allows only one delete, so this is
