@@ -1,0 +1,129 @@
+/**
+ * `useFoodFieldEdits` against real SQL. The food-detail screen tests drive
+ * these writes through `createMockDb()`, which never evaluates a `where` — so
+ * an UPDATE that rewrote every food in every family would pass there. Here the
+ * rows left in SQLite are the assertion.
+ */
+import { useState } from 'react';
+import { Alert } from 'react-native';
+import { act, renderHook } from '@testing-library/react';
+import { eq } from 'drizzle-orm';
+
+import * as schema from '@/src/db/schema';
+import { createSqliteDb, seedTwoFamilies } from '@/src/test-utils/sqlite-db';
+import { useFoodFieldEdits } from '../use-food-field-edits';
+
+let mockSqlite: ReturnType<typeof createSqliteDb>;
+
+jest.mock('@/src/db/client', () => ({
+  get db() {
+    return mockSqlite.db;
+  },
+}));
+
+type FoodRow = typeof schema.foods.$inferSelect;
+
+/** The raw column across every food, keyed by id, for "only one row moved". */
+const column = (name: string) =>
+  Object.fromEntries(
+    (mockSqlite.raw.prepare(`SELECT id, ${name} AS v FROM foods ORDER BY id`).all() as {
+      id: string;
+      v: unknown;
+    }[]).map((r) => [r.id, r.v])
+  );
+
+async function setup(id = 'apple') {
+  const [initial] = await mockSqlite.db.select().from(schema.foods).where(eq(schema.foods.id, id));
+  const hook = renderHook(() => {
+    const [food, setFood] = useState<FoodRow | null>(initial);
+    const patchFood = (patch: Partial<FoodRow>) =>
+      setFood((current) => (current ? { ...current, ...patch } : current));
+    return { food, ...useFoodFieldEdits(food, patchFood) };
+  });
+  return hook;
+}
+
+let alertSpy: jest.SpyInstance;
+
+beforeEach(() => {
+  mockSqlite = createSqliteDb();
+  seedTwoFamilies(mockSqlite.raw);
+  alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+});
+
+afterEach(() => {
+  alertSpy.mockRestore();
+});
+
+describe('useFoodFieldEdits over real SQL', () => {
+  it('a category change writes only this food', async () => {
+    const { result } = await setup();
+    act(() => result.current.setEditingCategory(true));
+    await act(() => result.current.selectCategory('vegetable'));
+    expect(column('category')).toEqual({
+      apple: 'vegetable', fig: 'fruit', kiwi: 'fruit', pear: 'fruit',
+    });
+    expect(result.current.food?.category).toBe('vegetable');
+    expect(result.current.editingCategory).toBe(false);
+  });
+
+  it('picking the current category writes nothing and closes the picker', async () => {
+    const { result } = await setup();
+    // Rewriting the same value leaves no trace in the rows, so watch the call.
+    const updateSpy = jest.spyOn(mockSqlite.db, 'update');
+    act(() => result.current.setEditingCategory(true));
+    await act(() => result.current.selectCategory('fruit'));
+    expect(updateSpy).not.toHaveBeenCalled();
+    expect(result.current.editingCategory).toBe(false);
+  });
+
+  it('a preparation pick writes only this food, and re-tapping it clears to NULL', async () => {
+    const { result } = await setup();
+    await act(() => result.current.selectPreparation('steamed'));
+    expect(column('default_preparation')).toEqual({
+      apple: 'steamed', fig: null, kiwi: null, pear: null,
+    });
+    expect(result.current.food?.defaultPreparation).toBe('steamed');
+
+    await act(() => result.current.selectPreparation('steamed'));
+    expect(column('default_preparation')).toEqual({
+      apple: null, fig: null, kiwi: null, pear: null,
+    });
+    expect(result.current.food?.defaultPreparation).toBeNull();
+  });
+
+  it('the safe-food toggle flips only this food, both ways', async () => {
+    const { result } = await setup();
+    await act(() => result.current.toggleSafeFood());
+    expect(column('is_safe_food')).toEqual({ apple: 1, fig: 0, kiwi: 0, pear: 0 });
+    expect(result.current.food?.isSafeFood).toBe(true);
+
+    await act(() => result.current.toggleSafeFood());
+    expect(column('is_safe_food')).toEqual({ apple: 0, fig: 0, kiwi: 0, pear: 0 });
+  });
+
+  it('writes from two fields in flight together both land on the row', async () => {
+    const { result } = await setup();
+    await act(async () => {
+      await Promise.all([
+        result.current.selectCategory('vegetable'),
+        result.current.toggleSafeFood(),
+      ]);
+    });
+    expect(result.current.food).toMatchObject({ category: 'vegetable', isSafeFood: true });
+    expect(column('category').apple).toBe('vegetable');
+    expect(column('is_safe_food').apple).toBe(1);
+  });
+
+  it('a failed write alerts, leaves the row as it was, and releases the latch', async () => {
+    const { result } = await setup();
+    // A CHECK violation: the enum is enforced in SQL, not just in TypeScript.
+    await act(() => result.current.selectCategory('not-a-category' as never));
+    expect(alertSpy).toHaveBeenCalledWith('Error', 'Failed to change category. Please try again.');
+    expect(column('category').apple).toBe('fruit');
+    expect(result.current.savingCategory).toBe(false);
+
+    await act(() => result.current.selectCategory('grain'));
+    expect(column('category').apple).toBe('grain');
+  });
+});

@@ -10,7 +10,6 @@ import { useChildStore } from '@/src/stores/child-store';
 import { useAuthStore } from '@/src/stores/auth-store';
 import { useSettingsStore } from '@/src/stores/settings-store';
 import { STAGE_CONFIG, CATEGORY_CONFIG, FOOD_CATEGORIES, PREPARATIONS, getCategoryConfig } from '@/src/lib/constants';
-import type { FoodCategory } from '@/src/lib/constants';
 import { getNextStage, canBumpStage, getHighestStage } from '@/src/lib/stage';
 import { getThresholdForProfile } from '@/src/lib/thresholds';
 import { generateId } from '@/src/lib/utils';
@@ -21,6 +20,7 @@ import { foodSchema } from '@/src/lib/validation';
 import { createInFlightLatch } from '@/src/lib/in-flight';
 import { useScopedLoad } from '@/src/lib/use-scoped-load';
 import { useExposureRowEdits, type ExposureHistoryEntry } from '@/src/lib/use-exposure-row-edits';
+import { useFoodFieldEdits } from '@/src/lib/use-food-field-edits';
 import { EXPOSURES_NEWEST_FIRST } from '@/src/lib/exposure-order';
 
 // A render error here stays inside this screen, keeping the navigator (tab bar,
@@ -54,10 +54,6 @@ export default function FoodDetailScreen() {
   const [bumping, setBumping] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [editingName, setEditingName] = useState(false);
-  const [editingCategory, setEditingCategory] = useState(false);
-  const [savingCategory, setSavingCategory] = useState(false);
-  const [editingPrep, setEditingPrep] = useState(false);
-  const [savingPrep, setSavingPrep] = useState(false);
   const {
     editing,
     saving,
@@ -82,9 +78,17 @@ export default function FoodDetailScreen() {
   const deleteLatch = useRef(createInFlightLatch()).current;
   const renameLatch = useRef(createInFlightLatch()).current;
   const mergeLatch = useRef(createInFlightLatch()).current;
-  const categoryLatch = useRef(createInFlightLatch()).current;
-  const prepLatch = useRef(createInFlightLatch()).current;
-  const safeFoodLatch = useRef(createInFlightLatch()).current;
+  const {
+    editingCategory,
+    setEditingCategory,
+    savingCategory,
+    selectCategory: handleSelectCategory,
+    editingPrep,
+    setEditingPrep,
+    savingPrep,
+    selectPreparation: handleSelectPreparation,
+    toggleSafeFood: handleToggleSafeFood,
+  } = useFoodFieldEdits(food, patchFood);
 
   const fetchData = useCallback(async () => {
     if (!id || !familyId) return; // narrows; `enabled` gates the call
@@ -193,22 +197,6 @@ export default function FoodDetailScreen() {
     } finally {
       bumpLatch.release();
       setBumping(false);
-    }
-  };
-
-  const handleToggleSafeFood = async () => {
-    if (!food || !safeFoodLatch.tryAcquire()) return;
-    const next = !food.isSafeFood;
-    try {
-      await db.update(schema.foods)
-        .set({ isSafeFood: next })
-        .where(eq(schema.foods.id, food.id));
-      patchFood({ isSafeFood: next });
-    } catch (err) {
-      console.error('Failed to toggle safe food:', err);
-      Alert.alert('Error', 'Failed to update safe-food status.');
-    } finally {
-      safeFoodLatch.release();
     }
   };
 
@@ -327,72 +315,6 @@ export default function FoodDetailScreen() {
     } finally {
       renameLatch.release();
       setSavingName(false);
-    }
-  };
-
-  /**
-   * Persist a new category. Until now the only way to fix a mis-tapped
-   * category was Delete Food + re-add, which discards every logged exposure
-   * for the food across every child — so a one-tap mistake on Add Food cost
-   * the exposure history that the acceptance threshold is counted from.
-   *
-   * Category is a closed enum, so there is no uniqueness guard to respect
-   * (unlike the rename path) and no separate Save step: picking a chip is the
-   * commit. Picking the current category is a no-op that just closes the row.
-   */
-  const handleSelectCategory = async (next: FoodCategory) => {
-    if (!food || !categoryLatch.tryAcquire()) return;
-
-    if (next === food.category) {
-      categoryLatch.release();
-      setEditingCategory(false);
-      return;
-    }
-
-    setSavingCategory(true);
-    try {
-      await db.update(schema.foods)
-        .set({ category: next })
-        .where(eq(schema.foods.id, food.id));
-      patchFood({ category: next });
-      setEditingCategory(false);
-    } catch (err) {
-      console.error('Failed to change food category:', err);
-      Alert.alert('Error', 'Failed to change category. Please try again.');
-    } finally {
-      categoryLatch.release();
-      setSavingCategory(false);
-    }
-  };
-
-  /**
-   * Persist a new default preparation. Same shape as the category editor —
-   * closed suggestion list, so picking a chip is the commit — with one
-   * deliberate difference: `defaultPreparation` is nullable, so "not
-   * recorded" is a legal persisted state and has to stay reachable. Re-tapping
-   * the selected chip therefore *clears* the field rather than being a no-op,
-   * matching the v0.5.137 optional-chip deselect contract. Without that a
-   * mis-tap here would be permanent-or-destructive all over again, which is
-   * the exact defect this closes.
-   */
-  const handleSelectPreparation = async (next: string) => {
-    if (!food || !prepLatch.tryAcquire()) return;
-
-    const value = next === food.defaultPreparation ? null : next;
-
-    setSavingPrep(true);
-    try {
-      await db.update(schema.foods)
-        .set({ defaultPreparation: value })
-        .where(eq(schema.foods.id, food.id));
-      patchFood({ defaultPreparation: value });
-      setEditingPrep(false);
-    } catch (err) {
-      console.error('Failed to change default preparation:', err);
-      Alert.alert('Error', 'Failed to change preparation. Please try again.');
-    } finally {
-      prepLatch.release();
-      setSavingPrep(false);
     }
   };
 

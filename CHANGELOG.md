@@ -5,6 +5,18 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.317 — Refactor + test: the category, default-preparation and safe-food writes
+  move out of `app/food/[id].tsx` into `useFoodFieldEdits` (`src/lib/use-food-field-edits.ts`),
+  the next slice of NEXT_STEPS C1 after the row edits (v0.5.313/v0.5.315). The bodies move
+  unchanged; each keeps its own latch, so two fields can still be in flight together, and
+  `patchFood` still merges into the latest row. The screen drops to 862 lines. +6 tests in
+  `use-food-field-edits-sqlite.test.ts` run the hook against `createSqliteDb()`, because the
+  screen tests' `createMockDb()` never evaluates a `where`. Mutations caught: dropping the
+  `where` from any of the three UPDATEs (each rewrote all four foods, across both families),
+  treating a re-tapped preparation as a set rather than a clear, and removing the
+  same-category no-op (checked with a spy on `db.update`, since rewriting the same value
+  leaves no trace in the rows). A CHECK-violating category shows that a failed write
+  alerts, leaves the row alone and releases the latch.
 - v0.5.316 — Test: `useExposureRowEdits` now has tests that run against real SQL
   (`src/lib/__tests__/use-exposure-row-edits-sqlite.test.ts`, `renderHook` over
   `createSqliteDb()` and `seedTwoFamilies`). The food-detail screen tests drive these
