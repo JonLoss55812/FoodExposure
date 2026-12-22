@@ -1,6 +1,6 @@
 # NEXT_STEPS.md
 
-Reviewed at: v0.5.318. 1361 tests pass across 82 suites. `npx tsc --noEmit` and
+Reviewed at: v0.5.320. 1369 tests pass across 84 suites. `npx tsc --noEmit` and
 `npx tsc --noEmit --noUnusedLocals` are both clean.
 
 This file lists only **open** work. At v0.5.240 it was cut from a 72 KB session log, which
@@ -81,28 +81,17 @@ on an item, because this file has lagged behind the code before.
 
 ## C. Code work that fits in a session
 
-1. **Finish moving the food-level writes out of `app/food/[id].tsx`** (critique #3). Done so
-   far: the per-row writes in `useExposureRowEdits` (v0.5.313/v0.5.315), category,
-   preparation and safe toggle in `useFoodFieldEdits` (v0.5.317), and Bump in `useBumpStage`
-   (v0.5.318). The screen is at 819 lines. Rename, merge and Delete Food are left. They
-   belong in one hook, because rename's "Already Added" Alert calls `handleMergeInto`.
-   Keep their release paths as they are:
-   - rename's invalid-name and unchanged-name returns release early;
-   - Delete Food releases only on failure, because success navigates away;
-   - the merge and delete confirm handlers acquire inside the Alert callback.
-
-   The hook would need `router` and `food`. v0.5.238's screen tests catch about half of
-   these release paths if one is lost (`.planning/pusher/tests-2026-10-28.md`). Model the
-   real-SQL test on `use-food-field-edits-sqlite.test.ts`: the rename's sibling read is
-   family-scoped, so check that a same-named food in *another* family does not trigger
-   "Already Added". A generic `useGuardedWrite` was the original idea. Three hooks now
-   share the latch + try/finally shape without one, so it is optional.
-2. **`handleDeleteFood` guards on the `deleting` state, not on `deleteLatch.busy`.** The
-   merge and delete-exposure handlers use `.busy`. A double tap can open two confirm
-   dialogs, but the latch inside the callback still allows only one delete, so this is
-   cosmetic. Switching to `.busy` would not stop the two dialogs either, because the latch
-   is acquired inside the Alert callback (checked at v0.5.242). Treat this as a consistency
-   edit for the C1 hook, not as a bug fix.
+1. **Every food-detail write now lives in a hook** (critique #3, done at v0.5.320):
+   `useExposureRowEdits`, `useFoodFieldEdits`, `useBumpStage`, `useFoodRename` (rename +
+   merge) and `useDeleteFood`, each with a `*-sqlite.test.ts`. The screen is at 675 lines,
+   most of it JSX and styles. Rename/merge and delete take an `onFoodGone` callback rather
+   than the router; the screen passes `leaveDeletedFood` (`router.replace` to Foods). Left
+   undone on purpose: a generic `useGuardedWrite`. Five hooks share the latch +
+   try/finally shape without one, and their release paths differ (early release, release
+   only on failure), so a shared wrapper would need options for each. A double tap on
+   Delete Food can still open two confirm dialogs. The guard is now `deleteLatch.busy`,
+   for consistency with merge, but the latch is taken inside the callback, so only one
+   delete runs. That is cosmetic.
 5. **The food-detail Bump button stays visible when the selected child belongs to another
    family.** Tapping it shows "No child selected". Hiding it would add a read to `loadData`
    and reorder the queued reads in a 79-test suite. That was judged not worth it (v0.5.203).

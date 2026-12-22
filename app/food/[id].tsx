@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { View, Text, TextInput, ScrollView, Pressable, Alert, ActivityIndicator } from 'react-native';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -12,12 +12,11 @@ import { useSettingsStore } from '@/src/stores/settings-store';
 import { STAGE_CONFIG, CATEGORY_CONFIG, FOOD_CATEGORIES, PREPARATIONS, getCategoryConfig } from '@/src/lib/constants';
 import { getNextStage, canBumpStage, getHighestStage } from '@/src/lib/stage';
 import { getThresholdForProfile } from '@/src/lib/thresholds';
-import { deleteFoodCascade } from '@/src/lib/cascade-delete';
-import { createInFlightLatch } from '@/src/lib/in-flight';
 import { useScopedLoad } from '@/src/lib/use-scoped-load';
 import { useExposureRowEdits, type ExposureHistoryEntry } from '@/src/lib/use-exposure-row-edits';
 import { useFoodFieldEdits } from '@/src/lib/use-food-field-edits';
 import { useFoodRename } from '@/src/lib/use-food-rename';
+import { useDeleteFood } from '@/src/lib/use-delete-food';
 import { useBumpStage } from '@/src/lib/use-bump-stage';
 import { EXPOSURES_NEWEST_FIRST } from '@/src/lib/exposure-order';
 
@@ -42,6 +41,9 @@ export default function FoodDetailScreen() {
   // their own latch, so two can be in flight at once. Patch the *latest* row,
   // not the render that started the write, or the slower write spreads its
   // stale copy back over the faster one's change.
+  // After a merge or delete this food's row is gone, so replace rather than
+  // push: "back" would land on the not-found state.
+  const leaveDeletedFood = () => router.replace('/(tabs)/foods' as never);
   const patchFood = (patch: Partial<typeof schema.foods.$inferSelect>) =>
     setFood((current) => (current ? { ...current, ...patch } : current));
   const [exposuresList, setExposuresList] = useState<ExposureRow[]>([]);
@@ -49,7 +51,6 @@ export default function FoodDetailScreen() {
   // single-exposure delete, the bump's reload) moves the "Bump to X" target
   // with it, and a separately-set copy could only drift from the list.
   const highestStage = useMemo(() => getHighestStage(exposuresList), [exposuresList]);
-  const [deleting, setDeleting] = useState(false);
   const {
     editing,
     saving,
@@ -67,8 +68,6 @@ export default function FoodDetailScreen() {
     deleteRow,
     rowBusy,
   } = useExposureRowEdits(setExposuresList);
-  // `deleting` lags a render behind the tap; the latches are synchronous.
-  const deleteLatch = useRef(createInFlightLatch()).current;
   const {
     editingCategory,
     setEditingCategory,
@@ -88,7 +87,8 @@ export default function FoodDetailScreen() {
     savingName,
     startEditingName,
     saveName: handleSaveName,
-  } = useFoodRename(food, patchFood, () => router.replace('/(tabs)/foods' as never));
+  } = useFoodRename(food, patchFood, leaveDeletedFood);
+  const { deleting, deleteFood: handleDeleteFood } = useDeleteFood(food, leaveDeletedFood);
 
   const fetchData = useCallback(async () => {
     if (!id || !familyId) return; // narrows; `enabled` gates the call
@@ -159,34 +159,6 @@ export default function FoodDetailScreen() {
     highestStage,
     onBumped: loadData,
   });
-
-  const handleDeleteFood = () => {
-    if (!food || deleting) return;
-    Alert.alert(
-      'Delete Food?',
-      `"${food.name}" and all of its logged exposures for every child will be permanently deleted. This cannot be undone.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            if (!deleteLatch.tryAcquire()) return;
-            setDeleting(true);
-            try {
-              await deleteFoodCascade(db, food.id);
-              router.replace('/(tabs)/foods' as any);
-            } catch (err) {
-              console.error('Failed to delete food:', err);
-              Alert.alert('Error', 'Failed to delete food. Please try again.');
-              deleteLatch.release();
-              setDeleting(false);
-            }
-          },
-        },
-      ]
-    );
-  };
 
   // A failed refresh for the same child keeps its (still correct) history.
   // With none of this child's to show, the progress, the bump target and the

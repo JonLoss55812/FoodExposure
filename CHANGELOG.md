@@ -5,6 +5,21 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.320 — Refactor + test: Delete Food moves out of `app/food/[id].tsx` into
+  `useDeleteFood` (`src/lib/use-delete-food.ts`), the last NEXT_STEPS C1 slice. The screen
+  is now 675 lines and holds no writes of its own. The body is unchanged: the latch is
+  acquired inside the confirm callback and released only on failure, because success
+  leaves the screen. One edit, from NEXT_STEPS C2: the opener now guards on
+  `deleteLatch.busy` instead of the `deleting` state, to match merge and the per-row
+  delete. It is cosmetic, because both guards still let a fast double tap open two
+  dialogs. The screen's two `router.replace` calls (merge and delete) become one
+  `leaveDeletedFood`. Merge used `as never` and delete used `as any`; both now use
+  `as never`. +3 tests in `use-delete-food-sqlite.test.ts` over `createSqliteDb()` with
+  foreign keys on: the cascade removes `apple`, its exposures and both food chains that
+  reference it, and leaves `pear` and the other family alone. Mutations caught:
+  releasing the latch on success (a late second confirm ran the cascade again), not
+  releasing it on failure, not clearing `deleting` on failure, not calling `onFoodGone`,
+  and acquiring the latch in the opener (Cancel then stranded it).
 - v0.5.319 — Refactor + test: food rename and merge move out of `app/food/[id].tsx` into
   `useFoodRename` (`src/lib/use-food-rename.ts`), the next NEXT_STEPS C1 slice. They share a
   hook because rename's "Already Added" Alert opens the merge confirm. The bodies are
