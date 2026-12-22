@@ -5,6 +5,18 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.319 — Refactor + test: food rename and merge move out of `app/food/[id].tsx` into
+  `useFoodRename` (`src/lib/use-food-rename.ts`), the next NEXT_STEPS C1 slice. They share a
+  hook because rename's "Already Added" Alert opens the merge confirm. The bodies are
+  unchanged, including the early latch releases on an invalid or unchanged name and the
+  merge latch acquired inside the confirm callback. The hook takes an `onFoodGone`
+  callback instead of the router, so the screen keeps the `router.replace` and the hook
+  test needs no router mock. The screen drops from 819 to 703 lines. +5 tests in
+  `use-food-rename-sqlite.test.ts` over `createSqliteDb()`. The key case: renaming to
+  "kiwi", a food in the *other* family, is not a collision. Mutations caught: dropping the
+  family predicate from the sibling read, dropping the `where` from the rename UPDATE,
+  removing the merge latch release (a failed merge could not be retried), and removing the
+  invalid-name early release.
 - v0.5.318 — Refactor + test: the food-detail "Bump to X" write moves out of
   `app/food/[id].tsx` into `useBumpStage` (`src/lib/use-bump-stage.ts`), another NEXT_STEPS
   C1 slice. The body is unchanged, including the v0.5.200-style own-child check before the
