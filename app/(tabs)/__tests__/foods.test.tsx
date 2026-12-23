@@ -587,6 +587,8 @@ describe('FoodsScreen', () => {
       (mockDb.db as { update: unknown }).update = () => {
         throw new Error('update failed');
       };
+      // The reload that follows a failed merge: nothing moved, both remain.
+      queueLoad([APPLE, APPLE_LOWER]);
       await click('Merge duplicates of Apple');
       await confirmAlert(alertSpy, 'Merge');
       (mockDb.db as { update: unknown }).update = realUpdate;
@@ -606,6 +608,46 @@ describe('FoodsScreen', () => {
       await waitFor(() =>
         expect(screen.queryByLabelText('Merge duplicates of Apple')).toBeNull(),
       );
+    });
+
+    // mergeFoods runs without a transaction, so a failure after its first
+    // write has already moved the twin's exposures. The list must reload
+    // anyway, or both cards keep counts the database no longer holds.
+    it('reloads the counts when the merge fails partway', async () => {
+      queueLoad(
+        [APPLE, APPLE_LOWER],
+        [
+          { foodId: APPLE.id, stage: 'taste' },
+          { foodId: APPLE_LOWER.id, stage: 'taste' },
+          { foodId: APPLE_LOWER.id, stage: 'taste' },
+        ],
+      );
+      renderScreen();
+      await waitFor(() => expect(screen.getByText('2/15')).toBeTruthy());
+
+      // The first update (the exposure reassignment) lands; the second throws.
+      const realUpdate = (mockDb.db as { update: (...a: unknown[]) => unknown }).update;
+      let updates = 0;
+      (mockDb.db as { update: unknown }).update = (...args: unknown[]) => {
+        updates += 1;
+        if (updates > 1) throw new Error('update failed');
+        return realUpdate(...args);
+      };
+      queueLoad(
+        [APPLE, APPLE_LOWER],
+        Array.from({ length: 3 }, () => ({ foodId: APPLE.id, stage: 'taste' })),
+      );
+      await click('Merge duplicates of Apple');
+      await confirmAlert(alertSpy, 'Merge');
+      (mockDb.db as { update: unknown }).update = realUpdate;
+
+      await waitFor(() =>
+        expect(alertSpy.mock.calls.some((c) => c[0] === 'Error')).toBe(true),
+      );
+      await waitFor(() => expect(screen.getByText('3/15')).toBeTruthy());
+      expect(screen.queryByText('2/15')).toBeNull();
+      // The twin still exists, so the retry stays one tap away.
+      expect(screen.getByLabelText('Merge duplicates of Apple')).toBeTruthy();
     });
   });
 

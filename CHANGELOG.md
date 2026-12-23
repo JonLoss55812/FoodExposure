@@ -5,6 +5,18 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.321 — Hardening: the Foods tab's duplicate-banner merge now reloads the list when
+  the merge fails, as well as when it succeeds. `mergeFoods` runs without a transaction, so
+  a failure after its first write (the exposure reassignment) leaves the twin's exposures
+  already on the survivor. Before, both cards kept their old counts until the next focus or
+  pull-to-refresh, which made the partial merge look like nothing had happened. The retry
+  was and still is safe (hardening-2026-12-01 traced a re-run of `mergeFoods`). The reload
+  goes through `useScopedLoad`, which catches its own errors, so it cannot replace the
+  merge's alert. +1 test (`reloads the counts when the merge fails partway`): the first
+  `update` lands and the second throws. Mutation-checked: dropping the reload from the
+  `catch` fails it. The existing failed-merge test now queues that reload's rows. The
+  food-detail merge (`useFoodRename`) has the same gap; see `hardening-2026-12-22.md`.
+  1370 tests across 84 suites.
 - v0.5.320 — Refactor + test: Delete Food moves out of `app/food/[id].tsx` into
   `useDeleteFood` (`src/lib/use-delete-food.ts`), the last NEXT_STEPS C1 slice. The screen
   is now 675 lines and holds no writes of its own. The body is unchanged: the latch is

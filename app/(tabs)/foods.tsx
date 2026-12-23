@@ -135,6 +135,10 @@ export default function FoodsScreen() {
             } catch (err) {
               console.error('Failed to merge duplicate foods:', err);
               Alert.alert('Error', 'Failed to merge foods. Please try again.');
+              // No transaction: a later step can fail after the exposures have
+              // moved. Re-read so the counts match the database; the retry is
+              // safe because a second run finds nothing left to move.
+              await loadFoods();
             } finally {
               mergeLatch.release();
             }
