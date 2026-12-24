@@ -128,6 +128,19 @@ describe('FoodDetailScreen', () => {
     expect(alertSpy).not.toHaveBeenCalled();
   });
 
+  // Without the param, Log kept whatever food was already selected there, so
+  // the exposure could be saved against a different food (v0.5.325).
+  it('opens Log Exposure with this food preselected', async () => {
+    queueLoad();
+    await renderLoaded();
+
+    await click('Log Detailed Exposure');
+    expect(mockRouter.push).toHaveBeenCalledWith({
+      pathname: '/(tabs)/log',
+      params: { foodId: FOOD.id },
+    });
+  });
+
   it('shows the not-found empty state when the id matches no row', async () => {
     queueLoad(null);
     await renderSettled();

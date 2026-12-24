@@ -2,7 +2,7 @@ import { useRef, useState, useEffect, useCallback } from 'react';
 import { View, Text, ScrollView, TextInput, Pressable, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StyleSheet, useUnistyles } from 'react-native-unistyles';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -85,6 +85,18 @@ export default function LogExposureScreen() {
     // selection here rather than letting Save insert an orphan exposure.
     setValue('foodId', resolveSelectedFoodId(allFoods, getValues('foodId')));
   }, [familyId, setValue, getValues, ensureSelection]);
+
+  // Food detail's "Log Detailed Exposure" names its food. Apply it once the
+  // list holds it (a just-added food arrives with the focus reload), then
+  // clear the param: a tab route keeps its params, so leaving it would
+  // re-select this food over a later pick or after "Log Another".
+  const { foodId: requestedFoodId } = useLocalSearchParams<{ foodId?: string }>();
+  useEffect(() => {
+    if (!requestedFoodId || !foodsList.some((f) => f.id === requestedFoodId)) return;
+    setValue('foodId', requestedFoodId);
+    clearErrors('foodId');
+    router.setParams({ foodId: undefined });
+  }, [requestedFoodId, foodsList, setValue, clearErrors, router]);
 
   // The v0.5.282 rule: with nothing of this family's loaded, the empty food
   // row would say "No foods yet", and after a family switch the old chips

@@ -1,6 +1,6 @@
 # NEXT_STEPS.md
 
-Reviewed at: v0.5.324. 1374 tests pass across 84 suites. `npx tsc --noEmit` and
+Reviewed at: v0.5.325. 1379 tests pass across 84 suites. `npx tsc --noEmit` and
 `npx tsc --noEmit --noUnusedLocals` are both clean.
 
 This file lists only **open** work. At v0.5.240 it was cut from a 72 KB session log, which
@@ -52,6 +52,14 @@ on an item, because this file has lagged behind the code before.
     `data.preparation ?? null`). Options: copy the food's `defaultPreparation` at log time,
     add a Preparation chip row to Log's details, or drop the column from the export.
     Each changes what the CSV means to a therapist, so it was left (found at v0.5.323).
+13. **Settings' Export Data (CSV) does not say which child it exports.** It exports
+    `selectedChildId`, the child last picked on the dashboard; only the share-sheet title
+    names them. Naming the child in the row label ("Export Emma's data") or a confirm
+    would fix it. Left as a copy decision (found at v0.5.325).
+14. **Progress's Food Categories tiles count the whole family library**, including foods
+    this child was never offered, while every other figure on the screen is per-child
+    (`src/lib/progress-stats.ts`, asserted by `progress-stats.test.ts`). Counting only
+    foods with exposures changes what the tiles mean, so it was left (found at v0.5.325).
 
 ## B. Needs a device or a running app
 

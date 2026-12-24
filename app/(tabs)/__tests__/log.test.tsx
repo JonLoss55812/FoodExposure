@@ -21,9 +21,21 @@ import { Alert } from 'react-native';
 import { createMockDb, type MockDb } from '@/src/test-utils/mock-db';
 import { SafeArea } from '@/src/test-utils/screen-helpers';
 
-const mockRouter = { replace: jest.fn(), back: jest.fn(), push: jest.fn() };
+// `setParams` clears the param the way Expo Router would, so a later render
+// sees it gone.
+const mockParams: { foodId?: string } = {};
+const mockRouter = {
+  replace: jest.fn(),
+  back: jest.fn(),
+  push: jest.fn(),
+  setParams: jest.fn((next: { foodId?: string }) => {
+    if (next.foodId === undefined) delete mockParams.foodId;
+    else mockParams.foodId = next.foodId;
+  }),
+};
 jest.mock('expo-router', () => ({
   useRouter: () => mockRouter,
+  useLocalSearchParams: () => ({ ...mockParams }),
   // The latest callback is kept so a test can stand in for a second focus.
   useFocusEffect: (cb: () => void) => {
     const { useEffect } = jest.requireActual('react');
@@ -98,6 +110,7 @@ describe('LogExposureScreen', () => {
       displayName: 'Anne',
     });
     useChildStore.getState().selectChild(EMMA.id);
+    delete mockParams.foodId;
   });
 
   afterEach(() => {
@@ -111,6 +124,73 @@ describe('LogExposureScreen', () => {
     await waitFor(() => expect(screen.getByLabelText('Select Apple')).toBeTruthy());
     expect(screen.getByLabelText('Select Emma')).toBeTruthy();
     expect(screen.getByLabelText('Select Pear')).toBeTruthy();
+  });
+
+  // Food detail's "Log Detailed Exposure" passes its food (v0.5.325). Before,
+  // Log kept whatever chip was already selected, so the exposure could land on
+  // a different food than the page the parent came from.
+  describe('foodId route param', () => {
+    it('selects the food named by the param, then clears the param', async () => {
+      mockParams.foodId = PEAR.id;
+      queueLoad([EMMA], [APPLE, PEAR]);
+      renderScreen();
+
+      await waitFor(() => expect(mockRouter.setParams).toHaveBeenCalledWith({ foodId: undefined }));
+      tapSave();
+      await waitFor(() => expect(mockDb.writes).toHaveLength(1));
+      expect(lastInsert().foodId).toBe(PEAR.id);
+    });
+
+    it('replaces a food selected earlier on Log', async () => {
+      queueLoad([EMMA], [APPLE, PEAR]);
+      const { rerender } = renderScreen();
+      await waitFor(() => expect(screen.getByLabelText('Select Apple')).toBeTruthy());
+      fireEvent.click(screen.getByLabelText('Select Apple'));
+
+      // The parent opens Pear's detail page and taps Log Detailed Exposure.
+      mockParams.foodId = PEAR.id;
+      queueLoad([EMMA], [APPLE, PEAR]);
+      rerender(
+        <SafeArea>
+          <LogExposureScreen />
+        </SafeArea>,
+      );
+      await act(async () => {
+        mockFocus.callback?.();
+      });
+
+      await waitFor(() => expect(mockRouter.setParams).toHaveBeenCalled());
+      tapSave();
+      await waitFor(() => expect(mockDb.writes).toHaveLength(1));
+      expect(lastInsert().foodId).toBe(PEAR.id);
+    });
+
+    it('does not re-apply a consumed param over a later pick', async () => {
+      mockParams.foodId = PEAR.id;
+      queueLoad([EMMA], [APPLE, PEAR]);
+      renderScreen();
+      await waitFor(() => expect(mockRouter.setParams).toHaveBeenCalled());
+
+      fireEvent.click(screen.getByLabelText('Select Apple'));
+      queueLoad([EMMA], [APPLE, PEAR]);
+      await act(async () => {
+        mockFocus.callback?.();
+      });
+
+      tapSave();
+      await waitFor(() => expect(mockDb.writes).toHaveLength(1));
+      expect(lastInsert().foodId).toBe(APPLE.id);
+    });
+
+    it('ignores a param naming a food outside the loaded list', async () => {
+      mockParams.foodId = 'food-elsewhere';
+      queueLoad([EMMA], [APPLE, PEAR]);
+      renderScreen();
+      await waitFor(() => expect(screen.getByLabelText('Select Apple')).toBeTruthy());
+
+      tapSave();
+      expect(mockDb.writes).toHaveLength(0);
+    });
   });
 
   it('shows the add-food call to action when the family has no foods', async () => {

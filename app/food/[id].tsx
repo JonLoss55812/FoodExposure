@@ -381,7 +381,7 @@ export default function FoodDetailScreen() {
         )}
         <Button
           label="Log Detailed Exposure"
-          onPress={() => router.push('/(tabs)/log')}
+          onPress={() => router.push({ pathname: '/(tabs)/log', params: { foodId: id } })}
           fullWidth
           variant={canBump ? 'secondary' : 'primary'}
           icon="➕"

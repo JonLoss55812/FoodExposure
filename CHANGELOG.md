@@ -5,6 +5,19 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.325 — Fix: food detail's "Log Detailed Exposure" opens Log with that food selected.
+  The button pushed `/(tabs)/log` with no food, and Log's focus reload keeps whatever
+  food chip was already selected (`resolveSelectedFoodId` returns it unchanged while it
+  exists). A parent who had tapped Apple on Log, then opened Broccoli's page and tapped
+  the button, saved the exposure against Apple; the chip row scrolls sideways, so the
+  highlight could be off-screen. The button now pushes `params: { foodId }`. Log reads it
+  with `useLocalSearchParams`, applies it once `foodsList` contains the food (a food
+  just added arrives with the focus reload), clears the error, then clears the param
+  with `router.setParams`. A tab route keeps its params, so leaving it would re-select
+  the food over a later pick or after "Log Another". +5 tests: food detail pushes the
+  param; Log saves the param's food, replaces an earlier pick, does not re-apply a
+  consumed param on the next focus (fails without `setParams`), and ignores an id outside
+  the list (fails without the membership check). 1379 tests across 84 suites.
 - v0.5.324 — Fix: Progress and food detail offer Add Child when no child is selected.
   `ensureSelection` picks the first child whenever the family has any, so a null
   selection means the family has none (the last child was deleted in Settings). Progress
