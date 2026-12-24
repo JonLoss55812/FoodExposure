@@ -1,6 +1,6 @@
 # NEXT_STEPS.md
 
-Reviewed at: v0.5.321. 1370 tests pass across 84 suites. `npx tsc --noEmit` and
+Reviewed at: v0.5.323. 1374 tests pass across 84 suites. `npx tsc --noEmit` and
 `npx tsc --noEmit --noUnusedLocals` are both clean.
 
 This file lists only **open** work. At v0.5.240 it was cut from a 72 KB session log, which
@@ -46,6 +46,12 @@ on an item, because this file has lagged behind the code before.
     6 tests.
 11. **`age_months` is a per-row CSV column.** Moving age into a header row would break the
     CSV's single-header shape. Change it only if a therapist asks (v0.5.189).
+12. **An exposure's `preparation` is never recorded.** The Log form has no Preparation
+    field and the Bump/row editor never set it, so every row stores `null` and the CSV
+    `preparation` column is always blank (`app/(tabs)/log.tsx` writes
+    `data.preparation ?? null`). Options: copy the food's `defaultPreparation` at log time,
+    add a Preparation chip row to Log's details, or drop the column from the export.
+    Each changes what the CSV means to a therapist, so it was left (found at v0.5.323).
 
 ## B. Needs a device or a running app
 
@@ -113,6 +119,12 @@ on an item, because this file has lagged behind the code before.
     mismatch, but only after an install succeeds. Committing a lockfile would stop the
     drift; that is a repo-policy decision, so it was not done. Lift the unistyles cap
     together with the Expo SDK / react-native upgrade.
+
+14. **Progress with zero children gives the wrong advice.** `app/(tabs)/progress.tsx`
+    says "Pick a child on the dashboard" with a Go to Dashboard action, but a family whose
+    last child was deleted has nothing to pick. Log gained an Add Child button at
+    v0.5.323. Progress does not load the children list, so a correct message needs a
+    children count, or the simpler copy "Add or pick a child on the dashboard".
 
 13. **Dashboard child switching is not guarded against stale loads.** `loadData` has no
     request-id guard, unlike `app/child/[id].tsx`'s `cancelled` flag. It reads
