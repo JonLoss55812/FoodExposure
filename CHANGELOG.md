@@ -5,6 +5,14 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.322 — Fix: a child note over 500 characters no longer makes Save do nothing.
+  `childSchema.notes` caps notes at 500, but `ChildForm` rendered errors only for name and
+  date of birth, and the Notes input had no `maxLength`. Pasting a long note on Add Child,
+  Edit Child or onboarding meant Save silently failed validation. The input now has
+  `maxLength={500}`, matching the Log and row-editor notes, and the form shows the notes
+  error for anything that gets past the cap. +2 tests in `ChildForm.test.tsx`. Both were
+  red before the fix; dropping `maxLength` fails the first and dropping the error line fails
+  the second. 1372 tests across 84 suites.
 - v0.5.321 — Hardening: the Foods tab's duplicate-banner merge now reloads the list when
   the merge fails, as well as when it succeeds. `mergeFoods` runs without a transaction, so
   a failure after its first write (the exposure reassignment) leaves the twin's exposures

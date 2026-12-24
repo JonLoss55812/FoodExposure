@@ -226,10 +226,12 @@ export function ChildForm({ submitLabel, submitIcon, onSaved, child }: ChildForm
               placeholder="Allergies, sensitivities..."
               multiline
               numberOfLines={3}
+              maxLength={500}
               accessibilityLabel="Notes (optional)"
             />
           )}
         />
+        {errors.notes && <Text style={styles.error}>{errors.notes.message}</Text>}
       </View>
 
       <View style={styles.footer}>

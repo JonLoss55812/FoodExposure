@@ -30,6 +30,31 @@ describe('ChildForm', () => {
     mockDb = createMockDb();
   });
 
+  // Notes is the only optional free-text field with a schema limit. Before
+  // v0.5.322 the form rendered no error for it, so a 501-character note made
+  // Save do nothing, with no message on screen.
+  describe('notes limit', () => {
+    it('caps typing at the schema limit of 500 characters', () => {
+      render(<ChildForm submitLabel="Add Child" onSaved={() => {}} />);
+      expect(screen.getByLabelText('Notes (optional)').getAttribute('maxlength')).toBe('500');
+    });
+
+    it('says why Save failed when a pasted note is over the limit', async () => {
+      const onSaved = jest.fn();
+      render(<ChildForm submitLabel="Add Child" onSaved={onSaved} />);
+      fireEvent.change(screen.getByLabelText("Child's name"), { target: { value: 'Ada' } });
+      fireEvent.change(screen.getByLabelText('Notes (optional)'), {
+        target: { value: 'a'.repeat(501) },
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByLabelText('Add Child'));
+      });
+      expect(await screen.findByText('Notes must be 500 characters or less')).toBeTruthy();
+      expect(mockDb.writes).toHaveLength(0);
+      expect(onSaved).not.toHaveBeenCalled();
+    });
+  });
+
   // accessibilityState.selected does not reach the DOM under react-native-web,
   // but the selected avatar's style does, so this also pins the highlight.
   describe('theme', () => {
