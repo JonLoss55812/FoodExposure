@@ -5,6 +5,15 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.323 — Fix: the Log tab offers Add Child when the family has no children.
+  Settings allows deleting the last child. After that, `ChildSelector` rendered nothing
+  under the Child label, the food, stage and detail fields still filled in, and Save said
+  "Select a child" with nothing to select and no route to Add Child from this screen. A
+  "No children yet — tap to add one →" button (`/child/add`) now sits under the label,
+  styled like the existing empty-foods button. That shared style is renamed from
+  `emptyFoodsCta` to `emptyCta`. +2 tests in `log.test.tsx`: the button shows, is 44pt and
+  pushes `/child/add` (red before the fix); it is absent once a child exists (rendering it
+  unconditionally fails that test). 1374 tests across 84 suites.
 - v0.5.322 — Fix: a child note over 500 characters no longer makes Save do nothing.
   `childSchema.notes` caps notes at 500, but `ChildForm` rendered errors only for name and
   date of birth, and the Notes input had no `maxLength`. Pasting a long note on Add Child,

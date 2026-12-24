@@ -122,6 +122,28 @@ describe('LogExposureScreen', () => {
     );
   });
 
+  // Settings lets a parent delete the last child. Before v0.5.323 the Child
+  // row was then blank (ChildSelector renders nothing for an empty list), the
+  // rest of the form still filled in, and Save said "Select a child" with
+  // nothing to select and no way to add one from this screen.
+  it('offers Add Child when the family has no children (v0.5.323)', async () => {
+    useChildStore.getState().clear();
+    queueLoad([], [APPLE]);
+    renderScreen();
+
+    const cta = await screen.findByLabelText('Add a child to start logging exposures');
+    expect(getComputedStyle(cta).minHeight).toBe('44px');
+    fireEvent.click(cta);
+    expect(mockRouter.push).toHaveBeenCalledWith('/child/add');
+  });
+
+  it('shows no Add Child prompt once the family has a child', async () => {
+    queueLoad([EMMA], [APPLE]);
+    renderScreen();
+    await waitFor(() => expect(screen.getByLabelText('Select Emma')).toBeTruthy());
+    expect(screen.queryByLabelText('Add a child to start logging exposures')).toBeNull();
+  });
+
   it('gives the food chips, Add New link and details toggle 44pt tap targets (v0.5.270)', async () => {
     // Each was a line of 14px text plus padding: 35-39px, and a ~20px Add New
     // link. The food chip is the control every exposure log taps.

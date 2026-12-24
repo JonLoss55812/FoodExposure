@@ -199,6 +199,21 @@ export default function LogExposureScreen() {
             setValue('childId', id);
           }}
         />
+        {/* Settings can delete the last child; ChildSelector renders nothing
+            then, so without this the row is blank and Save's "Select a child"
+            has nothing to select. */}
+        {childrenList.length === 0 && (
+          <Pressable
+            onPress={() => router.push('/child/add')}
+            style={styles.emptyCta}
+            accessibilityRole="button"
+            accessibilityLabel="Add a child to start logging exposures"
+          >
+            <Text style={styles.emptyCtaText}>
+              No children yet — tap to add one →
+            </Text>
+          </Pressable>
+        )}
         {errors.childId && <Text style={styles.error}>{errors.childId.message}</Text>}
       </View>
 
@@ -232,11 +247,11 @@ export default function LogExposureScreen() {
         {foodsList.length === 0 && (
           <Pressable
             onPress={() => router.push('/food/add')}
-            style={styles.emptyFoodsCta}
+            style={styles.emptyCta}
             accessibilityRole="button"
             accessibilityLabel="Add foods to start logging exposures"
           >
-            <Text style={styles.emptyFoodsCtaText}>
+            <Text style={styles.emptyCtaText}>
               No foods yet — tap to add your first one →
             </Text>
           </Pressable>
@@ -603,7 +618,7 @@ const styles = StyleSheet.create((theme) => ({
     color: theme.colors.textTertiary,
     fontStyle: 'italic',
   },
-  emptyFoodsCta: {
+  emptyCta: {
     minHeight: 44,
     justifyContent: 'center',
     paddingVertical: theme.spacing.sm,
@@ -614,7 +629,7 @@ const styles = StyleSheet.create((theme) => ({
     borderColor: theme.colors.primary,
     alignItems: 'center',
   },
-  emptyFoodsCtaText: {
+  emptyCtaText: {
     fontSize: theme.fontSize.sm,
     color: theme.colors.primaryStrong,
     fontWeight: '600',
