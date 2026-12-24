@@ -5,6 +5,17 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.324 — Fix: Progress and food detail offer Add Child when no child is selected.
+  `ensureSelection` picks the first child whenever the family has any, so a null
+  selection means the family has none (the last child was deleted in Settings). Progress
+  still said "Pick a child on the dashboard" with a Go to Dashboard action, and the food
+  detail's history said "Select a child on the dashboard"; the dashboard had nothing to
+  pick. Progress now shows "No Children Yet" with an Add Child action, and the food detail
+  shows "Add a child to see exposure history." with an Add Child button, both pushing
+  `/child/add`. No children read was added: the selection already encodes the answer.
+  The existing tests in `progress.test.tsx` and `food/__tests__/id.test.tsx` now assert the
+  copy and the push; both fail with the old screens. 1374 tests across 84 suites
+  (NEXT_STEPS C14).
 - v0.5.323 — Fix: the Log tab offers Add Child when the family has no children.
   Settings allows deleting the last child. After that, `ChildSelector` rendered nothing
   under the Child label, the food, stage and detail fields still filled in, and Save said

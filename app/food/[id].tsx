@@ -418,10 +418,10 @@ export default function FoodDetailScreen() {
             <Button label="Try Again" onPress={loadData} variant="secondary" />
           </View>
         ) : !selectedChildId ? (
+          // No child is selected only when the family has none (ensureSelection).
           <View style={styles.emptyCard}>
-            <Text style={styles.emptyText}>
-              Select a child on the dashboard to see exposure history.
-            </Text>
+            <Text style={styles.emptyText}>Add a child to see exposure history.</Text>
+            <Button label="Add Child" onPress={() => router.push('/child/add')} variant="secondary" />
           </View>
         ) : exposuresList.length === 0 ? (
           <View style={styles.emptyCard}>

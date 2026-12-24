@@ -90,15 +90,17 @@ export default function ProgressScreen() {
     );
   }
 
+  // ensureSelection leaves no child selected only when the family has none,
+  // so there is nothing on the dashboard to pick.
   if (!selectedChildId) {
     return (
       <SafeAreaView style={styles.container}>
         <EmptyState
           icon="📊"
-          title="Select a Child"
-          description="Pick a child on the dashboard to view their progress."
-          actionLabel="Go to Dashboard"
-          onAction={() => router.push('/(tabs)' as any)}
+          title="No Children Yet"
+          description="Add a child to see their progress here."
+          actionLabel="Add Child"
+          onAction={() => router.push('/child/add')}
         />
       </SafeAreaView>
     );

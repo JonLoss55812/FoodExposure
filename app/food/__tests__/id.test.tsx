@@ -2239,11 +2239,16 @@ describe('FoodDetailScreen', () => {
         useChildStore.getState().clear();
       });
 
+      // ensureSelection leaves no child selected only when the family has
+      // none, so there is nothing on the dashboard to pick (v0.5.324).
       await waitFor(() =>
-        expect(screen.getByText('Select a child on the dashboard to see exposure history.')).toBeTruthy()
+        expect(screen.getByText('Add a child to see exposure history.')).toBeTruthy()
       );
       expect(screen.queryByText(/^1\/\d+$/)).toBeNull();
       expect(screen.getByText(/^0\/\d+$/)).toBeTruthy();
+
+      await click('Add Child');
+      expect(mockRouter.push).toHaveBeenCalledWith('/child/add');
     });
 
     it('keeps the history when a reload for the same child fails', async () => {

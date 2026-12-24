@@ -167,17 +167,20 @@ describe('ProgressScreen', () => {
     expect(screen.queryByRole('progressbar', { name: 'Loading' })).toBeNull();
   });
 
-  it('shows the Select a Child empty state and issues no queries', async () => {
+  it('offers Add Child when no child is selected, and issues no queries', async () => {
     useChildStore.getState().clear();
     renderScreen();
 
-    await waitFor(() => expect(screen.getByText('Select a Child')).toBeTruthy());
+    // ensureSelection leaves no child selected only when the family has none,
+    // so "pick a child on the dashboard" sent the parent to an empty dashboard.
+    await waitFor(() => expect(screen.getByText('No Children Yet')).toBeTruthy());
+    expect(screen.getByText('Add a child to see their progress here.')).toBeTruthy();
     // The guard is upstream of both reads — a query here would be scoped to a
     // null childId and quietly return every child's rows.
     expect(mockDb.selectCount()).toBe(0);
 
-    await click('Go to Dashboard');
-    expect(mockRouter.push).toHaveBeenCalledWith('/(tabs)');
+    await click('Add Child');
+    expect(mockRouter.push).toHaveBeenCalledWith('/child/add');
   });
 
   it('shows the No Progress Yet empty state rather than an all-zeros dashboard', async () => {
