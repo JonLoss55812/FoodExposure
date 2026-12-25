@@ -13,6 +13,7 @@
 import { DatabaseSync } from 'node:sqlite';
 
 import { MIGRATION_SQL } from '../migration';
+import { STAGE_ORDER, TEMPERATURES, TEXTURES, MEAL_TYPES, SETTINGS } from '@/src/lib/constants';
 
 const TABLES = ['families', 'users', 'children', 'foods', 'exposures', 'food_chains'] as const;
 
@@ -229,14 +230,22 @@ describe('MIGRATION_SQL', () => {
       for (const [i, rating] of [1, 5].entries()) {
         expect(() => insertExposure(db, { id: `r${i}`, rating })).not.toThrow();
       }
-      for (const stage of ['tolerate', 'interact', 'smell', 'touch', 'taste', 'eat']) {
-        expect(() => insertExposure(db, { id: `s-${stage}`, stage })).not.toThrow();
-      }
-      for (const temperature of ['hot', 'warm', 'room', 'cold']) {
-        expect(() => insertExposure(db, { id: `t-${temperature}`, temperature })).not.toThrow();
-      }
-      for (const setting of ['home', 'school', 'restaurant', 'therapy']) {
-        expect(() => insertExposure(db, { id: `g-${setting}`, setting })).not.toThrow();
+      // Driven by the constants the chip rows render, not a copy of them: a
+      // value added to `SETTINGS` (and the zod enum, which constants.test.ts
+      // pins to it) but not to the frozen step-1 CHECK would render a chip
+      // whose every insert throws. SQLite cannot ALTER a CHECK, so that
+      // needs a table-rebuild migration step, and this is where it surfaces.
+      const dimensions = [
+        ['stage', STAGE_ORDER],
+        ['temperature', TEMPERATURES],
+        ['texture', TEXTURES],
+        ['meal_type', MEAL_TYPES],
+        ['setting', SETTINGS],
+      ] as const;
+      for (const [column, values] of dimensions) {
+        for (const value of values) {
+          expect(() => insertExposure(db, { id: `${column}-${value}`, [column]: value })).not.toThrow();
+        }
       }
       db.close();
     });
