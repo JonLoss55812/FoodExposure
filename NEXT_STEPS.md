@@ -1,6 +1,6 @@
 # NEXT_STEPS.md
 
-Reviewed at: v0.5.325. 1379 tests pass across 84 suites. `npx tsc --noEmit` and
+Reviewed at: v0.5.326. 1392 tests pass across 85 suites. `npx tsc --noEmit` and
 `npx tsc --noEmit --noUnusedLocals` are both clean.
 
 This file lists only **open** work. At v0.5.240 it was cut from a 72 KB session log, which
@@ -17,7 +17,8 @@ on an item, because this file has lagged behind the code before.
 1. **Two Convex directives contradict each other.** CLAUDE.md's "Next Priority" says to wire
    Convex (`fetchChildren` → `addFood` → `logFood`). Section D below says not to. One of
    them should be deleted. Until then, sessions treat Convex as out of scope.
-2. **Join Family can be opened, but no screen shows the invite code.**
+2. **Join Family can be opened; only the Sign Out confirm shows the invite code** (v0.5.326,
+   as the parent's own recovery key).
    `app/onboarding/join.tsx` looks codes up in local SQLite only, so it works only for a
    family created on the same phone (the copy says "on this device"). The options are to
    hide the Join link until sync exists, or to show the code in Settings, which is the
@@ -60,6 +61,13 @@ on an item, because this file has lagged behind the code before.
     this child was never offered, while every other figure on the screen is per-child
     (`src/lib/progress-stats.ts`, asserted by `progress-stats.test.ts`). Counting only
     foods with exposures changes what the tiles mean, so it was left (found at v0.5.325).
+15. **Sign Out is still one confirm away from needing that code.** v0.5.326 made the
+    dialog honest (nothing deleted, rejoin via Join under a different name, the code shown).
+    Hiding Sign Out until auth exists, or letting Join accept the parent's own name, are the
+    larger options (critique-2026-12-25 #1, A4).
+16. **There is no backup or restore.** The whole log lives in one device's SQLite; a lost
+    or reset phone loses it. CSV export is one-way. Whether to add an export/import of the
+    database is a product decision (critique-2026-12-25, maintainer item 3).
 
 ## B. Needs a device or a running app
 
@@ -135,6 +143,14 @@ on an item, because this file has lagged behind the code before.
     reasoning, but nothing tests it. Add a guard only if a device run shows the wrong
     child's data (v0.5.268). Checked again at v0.5.281: a superseded load reads
     `selectedChildId` from the store *after* its first await, so it loads the new child too.
+
+14. **Convex validators still spell out every enum** (`convex/schema.ts`,
+    `convex/exposures.ts`). The Drizzle schema now takes the constants (critique-2026-12-25
+    #2a, done). Generate the Convex ones from the same constants only if A1 keeps Convex.
+15. **`app/food/__tests__/id.test.tsx` is ~2,300 lines** though the screen moved its writes
+    into five hooks with real-SQL tests. Prune screen tests whose assertions a
+    `use-*-sqlite` test now owns, one `describe` at a time, mutation-checking each
+    (critique-2026-12-25).
 
 ### Caveats for future callers
 
