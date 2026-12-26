@@ -16,6 +16,7 @@ import { exportChildData } from '@/src/lib/export';
 import { deleteChildCascade } from '@/src/lib/cascade-delete';
 import { createInFlightLatch } from '@/src/lib/in-flight';
 import { useScopedLoad } from '@/src/lib/use-scoped-load';
+import { describeSignOut } from '@/src/lib/sign-out';
 import { childSchema } from '@/src/lib/validation';
 
 // A render error here stays inside this screen, keeping the navigator (tab bar,
@@ -208,8 +209,22 @@ export default function SettingsScreen() {
     }
   };
 
-  const handleLogout = () => {
-    Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
+  const handleLogout = async () => {
+    // Read on tap, not with the children: it is the parent's recovery key and
+    // only this dialog shows it. A failed read still opens the warning.
+    let inviteCode: string | null = null;
+    if (familyId) {
+      try {
+        const rows = await db
+          .select({ inviteCode: schema.families.inviteCode })
+          .from(schema.families)
+          .where(eq(schema.families.id, familyId));
+        inviteCode = rows[0]?.inviteCode ?? null;
+      } catch (err) {
+        console.error('Failed to load invite code:', err);
+      }
+    }
+    Alert.alert('Sign Out', describeSignOut(inviteCode), [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Sign Out',

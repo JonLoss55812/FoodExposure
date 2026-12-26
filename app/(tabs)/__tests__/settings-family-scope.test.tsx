@@ -108,4 +108,21 @@ describe('SettingsScreen family scoping (real SQL)', () => {
     // it were this parent's child's.
     expect(shareSpy).not.toHaveBeenCalled();
   });
+
+  // The code is the parent's only way back into this family after signing
+  // out, so it must be this family's: f2's code would join them to strangers.
+  it("shows the signed-in family's invite code in the Sign Out confirm", async () => {
+    // Signed in to f2, the second family seeded: an unscoped read returns f1's
+    // row first, so this fails if the predicate is dropped.
+    useAuthStore.getState().login({ userId: 'u9', familyId: 'f2', email: 'b@x.app', displayName: 'B' });
+    await renderSettings();
+
+    await click('Sign out');
+
+    await waitFor(() => expect(alertSpy).toHaveBeenCalled());
+    const [title, message] = alertSpy.mock.calls[0] as [string, string];
+    expect(title).toBe('Sign Out');
+    expect(message).toContain('GHJKLM');
+    expect(message).not.toContain('ABCDEF');
+  });
 });

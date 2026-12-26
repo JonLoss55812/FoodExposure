@@ -5,6 +5,21 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.326 — Fix: Sign Out's confirm says what signing out costs and shows the invite
+  code. It asked only "Are you sure you want to sign out?". With no password, the only way
+  back to the family's log on this device is Join Family with the invite code, which no
+  screen displayed, and Join rejects the parent's own name (A4). One tap cut a parent off
+  from weeks of exposures (critique-2026-12-25 #1). Showing the code is the user's own
+  recovery key, not the out-of-scope invites UI (A2). `describeSignOut` (`src/lib/sign-out.ts`)
+  builds the body: nothing is deleted, rejoin via Join Family under a different name, and
+  the code, or a "could not be loaded" line if the family read fails, so the warning still
+  opens. Settings reads the code on tap, scoped to `familyId`. +7 tests: 4 on the helper;
+  2 screen tests (code shown; read failure still warns and still signs out); 1 real-SQL
+  test signed in to the second seeded family, which fails if the `where` is dropped (an
+  unscoped read returns the first family's code). The old copy fails 3 screen tests.
+  Also in this session (refactor, no bump): Drizzle column enums now come from the
+  constants (+6 tests). 1392 tests across 85 suites.
+
 - v0.5.325 — Fix: food detail's "Log Detailed Exposure" opens Log with that food selected.
   The button pushed `/(tabs)/log` with no food, and Log's focus reload keeps whatever
   food chip was already selected (`resolveSelectedFoodId` returns it unchanged while it

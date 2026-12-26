@@ -463,6 +463,31 @@ describe('SettingsScreen — Preferences and Sign Out', () => {
     // isOnboarded alone would silently skip the add-child step.
     expect(useAuthStore.getState().isOnboarded).toBe(false);
   });
+
+  // A bare "Are you sure?" hid that signing out leaves no way back except
+  // Join Family with an invite code no other screen shows.
+  it('puts the family invite code in the confirm, so the parent can get back in', async () => {
+    await renderWithChildren([EMMA]);
+    mockDb.queueSelect([{ inviteCode: 'K7P2QX' }]);
+
+    await click('Sign out');
+
+    await waitFor(() => expect(alertSpy).toHaveBeenCalled());
+    expect(alertSpy.mock.calls[0][1]).toContain('Invite code: K7P2QX');
+  });
+
+  it('still warns, and still signs out on confirm, when the code cannot be read', async () => {
+    await renderWithChildren([EMMA]);
+    mockDb.failReads();
+
+    await click('Sign out');
+
+    await waitFor(() => expect(alertSpy).toHaveBeenCalled());
+    expect(alertSpy.mock.calls[0][1]).toMatch(/invite code could not be loaded/);
+    await confirmAlert(alertSpy, 'Sign Out');
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+    expect(useChildStore.getState().selectedChildId).toBeNull();
+  });
 });
 
 /**
