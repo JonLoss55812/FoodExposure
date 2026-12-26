@@ -1,4 +1,17 @@
 import { sqliteTable, text, integer } from 'drizzle-orm/sqlite-core';
+import {
+  FOOD_CATEGORIES,
+  MEAL_TYPES,
+  SETTINGS,
+  STAGE_ORDER,
+  TEMPERATURES,
+  TEXTURES,
+} from '../lib/constants';
+
+// The column enums come from the constants the chip rows render, so the row
+// types cannot drift from the UI. They do not change the database: the step-1
+// CHECKs in `migration.ts` are SQL, and adding a value there needs a
+// table-rebuild step (see CLAUDE.md, "Adding an enum value").
 
 export const families = sqliteTable('families', {
   id: text('id').primaryKey(),
@@ -33,7 +46,7 @@ export const foods = sqliteTable('foods', {
   id: text('id').primaryKey(),
   familyId: text('family_id').references(() => families.id).notNull(),
   name: text('name').notNull(),
-  category: text('category', { enum: ['protein', 'vegetable', 'fruit', 'grain', 'dairy', 'other'] }).notNull(),
+  category: text('category', { enum: FOOD_CATEGORIES }).notNull(),
   defaultPreparation: text('default_preparation'),
   imageUrl: text('image_url'),
   isSafeFood: integer('is_safe_food', { mode: 'boolean' }).notNull().default(false),
@@ -45,13 +58,13 @@ export const exposures = sqliteTable('exposures', {
   id: text('id').primaryKey(),
   childId: text('child_id').references(() => children.id).notNull(),
   foodId: text('food_id').references(() => foods.id).notNull(),
-  stage: text('stage', { enum: ['tolerate', 'interact', 'smell', 'touch', 'taste', 'eat'] }).notNull(),
+  stage: text('stage', { enum: STAGE_ORDER }).notNull(),
   rating: integer('rating'),  // 1-5
   preparation: text('preparation'),
-  temperature: text('temperature', { enum: ['hot', 'warm', 'room', 'cold'] }),
-  texture: text('texture', { enum: ['smooth', 'crunchy', 'soft', 'chewy', 'mixed'] }),
-  mealType: text('meal_type', { enum: ['breakfast', 'lunch', 'dinner', 'snack'] }),
-  setting: text('setting', { enum: ['home', 'school', 'restaurant', 'therapy'] }),
+  temperature: text('temperature', { enum: TEMPERATURES }),
+  texture: text('texture', { enum: TEXTURES }),
+  mealType: text('meal_type', { enum: MEAL_TYPES }),
+  setting: text('setting', { enum: SETTINGS }),
   notes: text('notes'),
   loggedBy: text('logged_by').references(() => users.id),
   occurredAt: integer('occurred_at', { mode: 'timestamp' }).notNull(),

@@ -126,6 +126,13 @@ value is not "unset" (a fake PostHog key would initialise PostHog). All are safe
   its own transaction. Step 1 is the frozen baseline `MIGRATION_SQL` — **never edit it**;
   append a step (`ALTER TABLE … ADD COLUMN …`). The `CHECK` constraints from
   v0.5.123–v0.5.131 predate this and remain fresh-install-only.
+- **Adding an enum value** (stage, category, temperature, texture, meal type, setting): edit
+  the constant in `src/lib/constants.ts` and the zod enum in `validation.ts`; the Drizzle
+  schema takes the constant itself. SQLite cannot `ALTER` a `CHECK`, so the step-1 CHECK
+  needs a **table-rebuild step** in `MIGRATIONS` (`CREATE TABLE exposures_new …; INSERT …
+  SELECT …; DROP TABLE exposures; ALTER TABLE exposures_new RENAME TO exposures;` plus the
+  indexes). Migrations run before `DatabaseProvider` turns foreign keys on, so the rebuild
+  is not blocked by them. `migration.test.ts` and `constants.test.ts` fail until all three agree.
 - **`src/db/migrations/0000_init.sql` is not executed.** It is drizzle-kit output from the
   initial commit (`drizzle.config.ts` points `out` there) and has none of the later CHECKs or
   indexes. The boot schema is `MIGRATIONS` in `src/db/migration.ts`. Do not edit the `.sql`

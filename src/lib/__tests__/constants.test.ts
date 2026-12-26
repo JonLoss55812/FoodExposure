@@ -15,6 +15,7 @@ import {
   getStageConfig,
 } from '../constants';
 import { exposureSchema, foodSchema } from '../validation';
+import * as dbSchema from '@/src/db/schema';
 
 describe('STAGE_ORDER', () => {
   it('has exactly 6 stages', () => {
@@ -174,6 +175,24 @@ describe('constants align with validation schema enums', () => {
 
   it('FOOD_CATEGORIES matches foodSchema.category enum', () => {
     expect(getEnumValues(foodSchema, 'category')).toEqual([...FOOD_CATEGORIES].sort());
+  });
+});
+
+describe('constants align with the drizzle schema enums', () => {
+  // The drizzle column `enum`s type every row read back from SQLite. When they
+  // were spelled out as literals in `src/db/schema.ts`, adding 'park' to
+  // SETTINGS left `exposures.setting` typed without it, so a row the chip wrote
+  // read back as a value the type said could not exist (critique-2026-12-25 #2).
+  // Order is compared too: the schema now takes the constants themselves.
+  it.each([
+    ['exposures.stage', dbSchema.exposures.stage, STAGE_ORDER],
+    ['exposures.temperature', dbSchema.exposures.temperature, TEMPERATURES],
+    ['exposures.texture', dbSchema.exposures.texture, TEXTURES],
+    ['exposures.meal_type', dbSchema.exposures.mealType, MEAL_TYPES],
+    ['exposures.setting', dbSchema.exposures.setting, SETTINGS],
+    ['foods.category', dbSchema.foods.category, FOOD_CATEGORIES],
+  ] as const)('%s takes its values from the constant', (_name, column, constant) => {
+    expect(column.enumValues).toEqual([...constant]);
   });
 });
 
