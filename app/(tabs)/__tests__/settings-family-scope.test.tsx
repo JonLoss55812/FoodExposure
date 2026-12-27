@@ -86,7 +86,7 @@ describe('SettingsScreen family scoping (real SQL)', () => {
     useChildStore.getState().selectChild('c1');
     await renderSettings();
 
-    await click('Export data as CSV');
+    await click("Export Emma's data as CSV");
 
     await waitFor(() => expect(shareSpy).toHaveBeenCalled());
     const { title, message } = shareSpy.mock.calls[0][0] as { title: string; message: string };

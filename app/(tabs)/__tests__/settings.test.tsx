@@ -253,7 +253,7 @@ describe('SettingsScreen — Export Data', () => {
     mockDb.queueSelect([{ name: 'Emma' }]); // the child-name lookup
     mockDb.queueSelect([EXPOSURE_ROW]); // fetchExportRows
 
-    await click('Export data as CSV');
+    await click("Export Emma's data as CSV");
 
     await waitFor(() => expect(shareSpy).toHaveBeenCalled());
     const { title, message } = shareSpy.mock.calls[0][0] as {
@@ -276,7 +276,7 @@ describe('SettingsScreen — Export Data', () => {
     mockDb.queueSelect([{ name: 'Emma', dateOfBirth: '2025-01-01' }]);
     mockDb.queueSelect([EXPOSURE_ROW]);
 
-    await click('Export data as CSV');
+    await click("Export Emma's data as CSV");
 
     await waitFor(() => expect(shareSpy).toHaveBeenCalled());
     const { message } = shareSpy.mock.calls[0][0] as { message: string };
@@ -290,7 +290,7 @@ describe('SettingsScreen — Export Data', () => {
     mockDb.queueSelect([{ name: 'Emma' }]);
     mockDb.queueSelect([]); // Emma has no exposures yet
 
-    await click('Export data as CSV');
+    await click("Export Emma's data as CSV");
 
     await waitFor(() => expect(alertSpy).toHaveBeenCalled());
     const [title, body] = alertSpy.mock.calls[0];
@@ -321,7 +321,7 @@ describe('SettingsScreen — Export Data', () => {
     await renderWithChildren([EMMA]);
     mockDb.failReads();
 
-    await click('Export data as CSV');
+    await click("Export Emma's data as CSV");
 
     await waitFor(() => expect(alertSpy).toHaveBeenCalled());
     expect(alertSpy.mock.calls[0][0]).toBe('Export failed');
@@ -337,7 +337,7 @@ describe('SettingsScreen — Export Data', () => {
       new Error('Failed query: select "name" from "children" where "id" = ?\nparams: c-emma-id')
     );
 
-    await click('Export data as CSV');
+    await click("Export Emma's data as CSV");
 
     await waitFor(() => expect(alertSpy).toHaveBeenCalled());
     const [title, body] = alertSpy.mock.calls[0];
@@ -352,7 +352,7 @@ describe('SettingsScreen — Export Data', () => {
     failing.failReads();
     (mockDb.db as { select: unknown }).select = (failing.db as { select: () => unknown }).select;
 
-    await click('Export data as CSV');
+    await click("Export Emma's data as CSV");
     await waitFor(() => expect(alertSpy).toHaveBeenCalled());
 
     // The latch is released in `finally`, so the second tap gets through.
@@ -361,8 +361,26 @@ describe('SettingsScreen — Export Data', () => {
     restored.queueSelect([EXPOSURE_ROW]);
     (mockDb.db as { select: unknown }).select = (restored.db as { select: () => unknown }).select;
 
-    await click('Export data as CSV');
+    await click("Export Emma's data as CSV");
     await waitFor(() => expect(shareSpy).toHaveBeenCalled());
+  });
+
+  // Export covers only the child last picked on the dashboard, so the row has
+  // to say which one before the tap, not only in the share-sheet title.
+  it('names the selected child on the Export row', async () => {
+    useChildStore.getState().selectChild(NOAH.id);
+    await renderWithChildren([EMMA, NOAH]);
+
+    expect(screen.getByText("Export Noah's Data (CSV)")).toBeTruthy();
+    expect(screen.getByLabelText("Export Noah's data as CSV")).toBeTruthy();
+  });
+
+  it('falls back to the generic label when the selection is not in this family', async () => {
+    useChildStore.getState().selectChild('child-from-another-family');
+    await renderWithChildren([EMMA, NOAH]);
+
+    expect(screen.getByText('Export Data (CSV)')).toBeTruthy();
+    expect(screen.queryByText(/Export .+'s Data/)).toBeNull();
   });
 });
 /**
@@ -588,7 +606,7 @@ describe('SettingsScreen — Rename Child', () => {
     expect((write as { where: unknown }).where).toEqual(eq(schema.children.id, EMMA.id));
 
     // The local patch follows, so the card does not need a reload to be right.
-    await waitFor(() => expect(screen.getByText(/Emmaline/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByLabelText('Rename Emmaline')).toBeTruthy());
     expect(screen.queryByLabelText("Child's name")).toBeNull();
     // The sibling row is untouched.
     expect(screen.getByText(/Noah/)).toBeTruthy();
@@ -637,7 +655,7 @@ describe('SettingsScreen — Rename Child', () => {
 
     expect(mockDb.writes).toHaveLength(0);
     expect(screen.queryByLabelText("Child's name")).toBeNull();
-    expect(screen.getByText(/Emma/)).toBeTruthy();
+    expect(screen.getByLabelText('Rename Emma')).toBeTruthy();
 
     await click('Rename Emma');
     expect(nameInput().value).toBe('Emma');
@@ -725,7 +743,7 @@ describe('SettingsScreen — child date of birth and notes (v0.5.178)', () => {
 
   it('shows a toddler age in whole months beside the name', async () => {
     await renderWithChildren([{ ...EMMA, dateOfBirth: isoMonthsAgo(9) }]);
-    expect(screen.getByText('Emma', { exact: false })).toBeTruthy();
+    expect(screen.getByLabelText('Rename Emma')).toBeTruthy();
     expect(screen.getByText('9 months')).toBeTruthy();
   });
 

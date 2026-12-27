@@ -5,6 +5,17 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.327 — Fix: Settings' Export row names the child it exports ("Export Emma's Data
+  (CSV)", and the same in its accessibility label). Export covers only the dashboard's
+  selected child, and before this only the share-sheet title said which, so a parent with
+  two children could send a therapist the wrong one (NEXT_STEPS A13). The name comes from
+  the already-loaded, family-scoped `childrenList`, so no new read; a stale id from another
+  family finds nothing and the row stays "Export Data (CSV)", matching `handleExport`'s
+  refusal. The label wraps (`flexShrink`) rather than pushing "Share" off the row. +2
+  tests: the named label (fails on the old screen) and the generic fallback for a foreign
+  selection (catches a lookup that ignores family scope, e.g. `childrenList[0]`). Three
+  Rename/age tests that matched `/Emma/` by text now match the "Rename Emma" label, since
+  the name appears twice on the screen.
 - v0.5.326 — Fix: Sign Out's confirm says what signing out costs and shows the invite
   code. It asked only "Are you sure you want to sign out?". With no password, the only way
   back to the family's log on this device is Join Family with the invite code, which no

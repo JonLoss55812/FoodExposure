@@ -163,6 +163,11 @@ export default function SettingsScreen() {
     );
   };
 
+  // Export covers only the dashboard's selected child. `childrenList` is
+  // family-scoped, so a stale id from another family finds nothing here and
+  // the row stays generic, matching handleExport's refusal.
+  const exportChildName = childrenList.find((c) => c.id === selectedChildId)?.name;
+
   const handleExport = async () => {
     if (!selectedChildId || !familyId) {
       Alert.alert('No child selected', 'Add or select a child before exporting.');
@@ -464,10 +469,14 @@ export default function SettingsScreen() {
             onPress={handleExport}
             disabled={exporting}
             accessibilityRole="button"
-            accessibilityLabel="Export data as CSV"
+            accessibilityLabel={
+              exportChildName ? `Export ${exportChildName}'s data as CSV` : 'Export data as CSV'
+            }
             accessibilityState={{ disabled: exporting, busy: exporting }}
           >
-            <Text style={styles.label}>Export Data (CSV)</Text>
+            <Text style={[styles.label, styles.exportLabel]}>
+              {exportChildName ? `Export ${exportChildName}'s Data (CSV)` : 'Export Data (CSV)'}
+            </Text>
             <Text style={styles.value}>{exporting ? 'Exporting…' : 'Share'}</Text>
           </Pressable>
         </View>
@@ -556,6 +565,11 @@ const styles = StyleSheet.create((theme) => ({
   label: {
     fontSize: theme.fontSize.md,
     color: theme.colors.text,
+  },
+  // A long child name wraps instead of pushing "Share" off the row.
+  exportLabel: {
+    flexShrink: 1,
+    marginRight: theme.spacing.sm,
   },
   value: {
     fontSize: theme.fontSize.md,
