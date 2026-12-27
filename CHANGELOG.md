@@ -16,6 +16,12 @@ a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md
   selection (catches a lookup that ignores family scope, e.g. `childrenList[0]`). Three
   Rename/age tests that matched `/Emma/` by text now match the "Rename Emma" label, since
   the name appears twice on the screen.
+  Also in this session (test, no bump): two food-detail delete tests removed from
+  `app/food/__tests__/id.test.tsx` ("deletes nothing until…" and the part-way-failure
+  retry), whose behaviour `use-delete-food-sqlite.test.ts` owns against real SQL (C15).
+  Mutation-checked: a Cancel that deletes, a missing latch release, leaving on failure, and
+  leaving before the cascade each still fail the suite. The bump failure test was kept:
+  the hook's test does not retry, so it is the only one catching an unreleased latch.
 - v0.5.326 — Fix: Sign Out's confirm says what signing out costs and shows the invite
   code. It asked only "Are you sure you want to sign out?". With no password, the only way
   back to the family's log on this device is Join Family with the invite code, which no
