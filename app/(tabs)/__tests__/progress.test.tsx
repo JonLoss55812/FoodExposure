@@ -316,6 +316,28 @@ describe('ProgressScreen', () => {
     ]);
   });
 
+  it('announces each stage row and category tile as one count-with-label phrase', async () => {
+    // Read child by child, a tile is "🍎", "2", "Fruit": the count comes
+    // before the thing it counts. One label per row/tile, as the dashboard's
+    // stage grid has had since v0.5.52.
+    queueLoad(
+      [
+        food({ id: 'food-1', name: 'Apple', category: 'fruit' }),
+        food({ id: 'food-2', name: 'Pear', category: 'fruit' }),
+        food({ id: 'food-3', name: 'Rice', category: 'grain' }),
+      ],
+      [exposure({ id: 'e1', foodId: 'food-1', stage: 'taste' })],
+    );
+    renderScreen();
+
+    await waitFor(() => expect(screen.getByText('Food Categories')).toBeTruthy());
+    expect(screen.getByLabelText('Fruit: 2 foods')).toBeTruthy();
+    expect(screen.getByLabelText('Grain: 1 food')).toBeTruthy();
+    expect(screen.getByLabelText('Dairy: 0 foods')).toBeTruthy();
+    expect(screen.getByLabelText('Taste stage: 1 food')).toBeTruthy();
+    expect(screen.getByLabelText('Tolerate stage: 0 foods')).toBeTruthy();
+  });
+
   it('alerts and renders no stats when the load fails', async () => {
     mockDb.failReads(new Error('db down'));
     renderScreen();

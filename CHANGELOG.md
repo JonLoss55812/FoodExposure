@@ -5,6 +5,15 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.329 — Fix (a11y): Progress's Stage Distribution rows and Food Categories tiles
+  each announce as one phrase ("Fruit: 2 foods", "Taste stage: 1 food"). Before, a
+  screen reader stepped through each child separately (the emoji glyph, then "2", then
+  "Fruit"), so the count came before the thing it counted. The dashboard's stage grid has
+  grouped the same way since v0.5.52 (`accessibilityRole="text"` plus a pluralised
+  label); Progress never got it. The per-food "Exposures Toward Acceptance" rows were
+  left alone, because their progress bar already carries a label and a value. +1 test
+  that fails on the old screen, with the pluralisation removed, and with only the
+  stage-row label removed.
 - v0.5.328 — Fix (a11y): screen and section titles are headings. No `Text` in the app
   carried `accessibilityRole="header"`, so VoiceOver's Headings rotor and TalkBack's
   heading navigation found nothing, and a screen reader user had to swipe through every

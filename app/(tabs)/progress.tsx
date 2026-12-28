@@ -233,7 +233,12 @@ export default function ProgressScreen() {
           const config = STAGE_CONFIG[stage];
           const count = stats.stageCounts[stage] || 0;
           return (
-            <View key={stage} style={styles.stageRow}>
+            <View
+              key={stage}
+              style={styles.stageRow}
+              accessibilityRole="text"
+              accessibilityLabel={`${config.label} stage: ${count} ${count === 1 ? 'food' : 'foods'}`}
+            >
               <View style={styles.stageInfo}>
                 <Text style={{ fontSize: 16 }}>{config.icon}</Text>
                 <Text style={styles.stageLabel}>{config.label}</Text>
@@ -262,7 +267,12 @@ export default function ProgressScreen() {
             const config = CATEGORY_CONFIG[cat];
             const count = stats.categoryCounts[cat] || 0;
             return (
-              <View key={cat} style={styles.categoryCard}>
+              <View
+                key={cat}
+                style={styles.categoryCard}
+                accessibilityRole="text"
+                accessibilityLabel={`${config.label}: ${count} ${count === 1 ? 'food' : 'foods'}`}
+              >
                 <Text style={{ fontSize: 24 }}>{config.icon}</Text>
                 <Text style={styles.categoryCount}>{count}</Text>
                 <Text style={styles.categoryLabel}>{config.label}</Text>
