@@ -106,7 +106,7 @@ export default function ChildDetailScreen() {
         <Pressable style={styles.backAction} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Cancel">
           <Text style={styles.back}>Cancel</Text>
         </Pressable>
-        <Text style={styles.title}>
+        <Text style={styles.title} accessibilityRole="header">
           {child.avatarEmoji} {child.name}
         </Text>
         {age ? <Text style={styles.subtitle}>{age}</Text> : null}

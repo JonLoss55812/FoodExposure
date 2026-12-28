@@ -21,7 +21,7 @@ export default function AddChildScreen() {
         >
           <Text style={styles.back}>Cancel</Text>
         </Pressable>
-        <Text style={styles.title}>Add Child</Text>
+        <Text style={styles.title} accessibilityRole="header">Add Child</Text>
       </View>
 
       <ChildForm

@@ -5,6 +5,15 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.328 — Fix (a11y): screen and section titles are headings. No `Text` in the app
+  carried `accessibilityRole="header"`, so VoiceOver's Headings rotor and TalkBack's
+  heading navigation found nothing, and a screen reader user had to swipe through every
+  element to reach, say, Settings → Data. Every `styles.title` / `styles.sectionTitle`
+  `Text` in `app/` (12 screens, 25 sites) now has the role; react-native-web renders it as
+  `role="heading"`. Left alone: the food-detail name (it is the Rename button, and a
+  control cannot also be a heading) and `EmptyState`'s title. +2 tests (Settings,
+  Progress) that pin the ordered heading list; each fails with the roles reverted, and the
+  Settings one fails with only the "Data" role removed.
 - v0.5.327 — Fix: Settings' Export row names the child it exports ("Export Emma's Data
   (CSV)", and the same in its accessibility label). Export covers only the dashboard's
   selected child, and before this only the share-sheet title said which, so a parent with

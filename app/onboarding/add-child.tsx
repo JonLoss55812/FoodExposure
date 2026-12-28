@@ -12,7 +12,7 @@ export default function AddChildOnboardingScreen() {
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <View style={styles.header}>
         <Text style={styles.step}>Step 1 of 1</Text>
-        <Text style={styles.title}>Add Your Child</Text>
+        <Text style={styles.title} accessibilityRole="header">Add Your Child</Text>
         <Text style={styles.subtitle}>Who are we helping learn to love new foods?</Text>
       </View>
 

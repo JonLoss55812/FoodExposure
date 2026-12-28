@@ -200,7 +200,7 @@ export default function FoodsScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>Foods</Text>
+        <Text style={styles.title} accessibilityRole="header">Foods</Text>
         <Pressable
           style={styles.addButton}
           onPress={() => router.push('/food/add')}

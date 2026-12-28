@@ -97,6 +97,19 @@ describe('SettingsScreen — Delete Child (v0.5.139)', () => {
     useChildStore.getState().clear();
   });
 
+  it('marks the screen title and each section title as a heading', async () => {
+    await renderWithChildren([EMMA]);
+    expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual([
+      'Settings',
+      'Profile',
+      'Family',
+      'Preferences',
+      'Feeding Profile',
+      'Data',
+      'About',
+    ]);
+  });
+
   it('lists each child in the family with its own delete action', async () => {
     await renderWithChildren([EMMA, NOAH]);
     expect(screen.getByLabelText('Delete Emma')).toBeTruthy();

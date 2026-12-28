@@ -110,7 +110,7 @@ export default function JoinFamilyScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.content}>
-        <Text style={styles.title}>Join Your Family</Text>
+        <Text style={styles.title} accessibilityRole="header">Join Your Family</Text>
         {/* Honest about scope: the code is looked up in this phone's own SQLite
             database, and there is no sync, so a family created on another phone
             can never be found. Do not reword this to promise more until sync exists. */}

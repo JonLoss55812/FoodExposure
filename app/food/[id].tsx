@@ -350,7 +350,7 @@ export default function FoodDetailScreen() {
 
       {/* Progress */}
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Progress</Text>
+        <Text style={styles.sectionTitle} accessibilityRole="header">Progress</Text>
         {historyUnavailable ? (
           <View style={styles.emptyCard}>
             <Text style={styles.emptyText}>Progress is unavailable until the history loads.</Text>
@@ -409,7 +409,7 @@ export default function FoodDetailScreen() {
 
       {/* Exposure History */}
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>
+        <Text style={styles.sectionTitle} accessibilityRole="header">
           {historyUnavailable ? 'Exposure History' : `Exposure History (${exposuresList.length})`}
         </Text>
         {historyUnavailable ? (

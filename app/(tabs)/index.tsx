@@ -167,7 +167,7 @@ export default function DashboardScreen() {
       <View style={styles.header}>
         <View>
           <Text style={styles.tagline}>So Your Tongue Can Learn</Text>
-          <Text style={styles.title}>TongueTutor</Text>
+          <Text style={styles.title} accessibilityRole="header">TongueTutor</Text>
         </View>
       </View>
 
@@ -237,7 +237,7 @@ export default function DashboardScreen() {
           {/* Stage Distribution */}
           {stageDistributionTotal > 0 && (
             <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Stage Distribution</Text>
+              <Text style={styles.sectionTitle} accessibilityRole="header">Stage Distribution</Text>
               <View style={styles.stageGrid}>
                 {STAGE_ORDER.map((stage) => {
                   const config = STAGE_CONFIG[stage];
@@ -263,7 +263,7 @@ export default function DashboardScreen() {
 
           {/* Recent Activity */}
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Recent Activity</Text>
+            <Text style={styles.sectionTitle} accessibilityRole="header">Recent Activity</Text>
             {recentExposures.length === 0 ? (
               <View style={styles.emptyCard}>
                 <Text style={styles.emptyText}>No exposures logged yet. Start by logging your first food exposure!</Text>

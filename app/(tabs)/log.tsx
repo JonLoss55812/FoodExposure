@@ -172,7 +172,7 @@ export default function LogExposureScreen() {
 
   const header = (
     <View style={styles.header}>
-      <Text style={styles.title}>Log Exposure</Text>
+      <Text style={styles.title} accessibilityRole="header">Log Exposure</Text>
       <Text style={styles.subtitle}>Record a food interaction</Text>
     </View>
   );

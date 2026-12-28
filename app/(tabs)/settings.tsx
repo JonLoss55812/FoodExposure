@@ -246,12 +246,12 @@ export default function SettingsScreen() {
     <SafeAreaView style={styles.container}>
     <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.content}>
       <View style={styles.header}>
-        <Text style={styles.title}>Settings</Text>
+        <Text style={styles.title} accessibilityRole="header">Settings</Text>
       </View>
 
       {/* Profile Section */}
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Profile</Text>
+        <Text style={styles.sectionTitle} accessibilityRole="header">Profile</Text>
         <View style={styles.card}>
           <View style={styles.row}>
             <Text style={styles.label}>Name</Text>
@@ -267,7 +267,7 @@ export default function SettingsScreen() {
 
       {/* Family Section */}
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Family</Text>
+        <Text style={styles.sectionTitle} accessibilityRole="header">Family</Text>
         <View style={styles.card}>
           {/* A failed refresh for the same family keeps its (still correct) list. */}
           {failedForScope ? (
@@ -398,7 +398,7 @@ export default function SettingsScreen() {
 
       {/* Preferences */}
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Preferences</Text>
+        <Text style={styles.sectionTitle} accessibilityRole="header">Preferences</Text>
         <View style={styles.card}>
           <View style={styles.row}>
             <Text style={styles.label}>Theme</Text>
@@ -427,7 +427,7 @@ export default function SettingsScreen() {
 
       {/* Feeding Profile */}
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Feeding Profile</Text>
+        <Text style={styles.sectionTitle} accessibilityRole="header">Feeding Profile</Text>
         <View style={styles.card}>
           <View style={styles.profileRow}>
             <Text style={styles.label}>Exposure Target</Text>
@@ -462,7 +462,7 @@ export default function SettingsScreen() {
 
       {/* Data */}
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Data</Text>
+        <Text style={styles.sectionTitle} accessibilityRole="header">Data</Text>
         <View style={styles.card}>
           <Pressable
             style={styles.row}
@@ -484,7 +484,7 @@ export default function SettingsScreen() {
 
       {/* About */}
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>About</Text>
+        <Text style={styles.sectionTitle} accessibilityRole="header">About</Text>
         <View style={styles.card}>
           <View style={styles.row}>
             <Text style={styles.label}>Version</Text>

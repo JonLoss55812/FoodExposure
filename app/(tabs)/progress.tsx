@@ -151,7 +151,7 @@ export default function ProgressScreen() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
     >
       <View style={styles.header}>
-        <Text style={styles.title}>Progress</Text>
+        <Text style={styles.title} accessibilityRole="header">Progress</Text>
         <Text style={styles.subtitle}>Track your journey</Text>
       </View>
 
@@ -174,7 +174,7 @@ export default function ProgressScreen() {
       {/* Average Rating */}
       {stats.avgRating > 0 && (
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Average Acceptance</Text>
+          <Text style={styles.sectionTitle} accessibilityRole="header">Average Acceptance</Text>
           <View style={styles.ratingCard}>
             <Text style={styles.ratingNumber}>{stats.avgRating.toFixed(1)}</Text>
             <Text style={styles.ratingLabel}>/5</Text>
@@ -193,7 +193,7 @@ export default function ProgressScreen() {
       {stats.foodProgress.length > 0 && (
         <View style={styles.section}>
           <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>Exposures Toward Acceptance</Text>
+            <Text style={styles.sectionTitle} accessibilityRole="header">Exposures Toward Acceptance</Text>
             <Text style={styles.profileTag}>
               {getFeedingProfileConfig(feedingProfile).label} · {getThresholdForProfile(feedingProfile)}
             </Text>
@@ -228,7 +228,7 @@ export default function ProgressScreen() {
 
       {/* Stage Distribution */}
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Stage Distribution</Text>
+        <Text style={styles.sectionTitle} accessibilityRole="header">Stage Distribution</Text>
         {STAGE_ORDER.map((stage) => {
           const config = STAGE_CONFIG[stage];
           const count = stats.stageCounts[stage] || 0;
@@ -256,7 +256,7 @@ export default function ProgressScreen() {
 
       {/* Category Breakdown */}
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Food Categories</Text>
+        <Text style={styles.sectionTitle} accessibilityRole="header">Food Categories</Text>
         <View style={styles.categoryGrid}>
           {FOOD_CATEGORIES.map((cat) => {
             const config = CATEGORY_CONFIG[cat];

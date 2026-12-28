@@ -297,6 +297,25 @@ describe('ProgressScreen', () => {
     expect(screen.getByText('Food Categories')).toBeTruthy();
   });
 
+  it('marks the screen title and each section title as a heading', async () => {
+    // Screen readers navigate by heading (VoiceOver's rotor, TalkBack's
+    // heading jumps); without the role the screen is one flat run of text.
+    queueLoad(
+      [food({ id: 'food-1', name: 'Apple' })],
+      [exposure({ id: 'e1', rating: 4 })],
+    );
+    renderScreen();
+
+    await waitFor(() => expect(screen.getByText('Stage Distribution')).toBeTruthy());
+    expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual([
+      'Progress',
+      'Average Acceptance',
+      'Exposures Toward Acceptance',
+      'Stage Distribution',
+      'Food Categories',
+    ]);
+  });
+
   it('alerts and renders no stats when the load fails', async () => {
     mockDb.failReads(new Error('db down'));
     renderScreen();

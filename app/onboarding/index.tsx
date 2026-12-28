@@ -87,7 +87,7 @@ export default function OnboardingScreen() {
     <View style={styles.container}>
       <View style={styles.content}>
         <Text style={styles.emoji}>👅</Text>
-        <Text style={styles.title}>TongueTutor</Text>
+        <Text style={styles.title} accessibilityRole="header">TongueTutor</Text>
         <Text style={styles.tagline}>So Your Tongue Can Learn</Text>
 
         <View style={styles.info}>
