@@ -20,6 +20,11 @@ a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md
   preparation failure test, so it now owns all three against real SQL (C15); +2 there,
   -3 on the screen. Mutation-checked: a missing `prepLatch.release()`, a missing
   `setEditingPrep(false)` and a missing `patchFood` each fail the hook test.
+  Likewise for the safe-food toggle: the screen's unpin, failed-write and
+  second-tap-in-flight tests moved to the hook's real-SQL test (+2 there, -3 on the
+  screen). A dropped `tryAcquire`, a dropped `release`, and patching before the write
+  each fail it. The screen keeps its two category-concurrency tests, because they run
+  the screen's own `patchFood`, which the hook test replaces with a harness one.
 - v0.5.328 — Fix (a11y): screen and section titles are headings. No `Text` in the app
   carried `accessibilityRole="header"`, so VoiceOver's Headings rotor and TalkBack's
   heading navigation found nothing, and a screen reader user had to swipe through every

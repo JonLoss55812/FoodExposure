@@ -958,12 +958,18 @@ describe('FoodDetailScreen', () => {
    * preferred row — the SOS "safe food kept available alongside new
    * targets". The toggle patches local state rather than reloading, so the
    * on-screen state and the persisted value can drift apart.
+   *
+   * Unpinning, a failed write, and a second tap refused while the first is in
+   * flight are owned by use-food-field-edits-sqlite.test.ts, against real SQL.
+   * These pin the screen: the flip reaches the copy, and the screen's own
+   * `patchFood` does not let a slow write undo a category change, or reverse.
    */
   describe('safe food toggle (v0.3.0)', () => {
     it('persists the flip and follows it on screen', async () => {
       queueLoad();
       await renderLoaded();
       expect(screen.getByText('Mark as Safe Food')).toBeTruthy();
+      expect(screen.getByText('A food your child already accepts')).toBeTruthy();
 
       await click('Mark as safe food');
 
@@ -972,38 +978,6 @@ describe('FoodDetailScreen', () => {
       // Read through the toggle's own description, which is unique — the
       // header also grows a "Safe Food" badge once the flag is on.
       expect(screen.getByText('Pinned to the top of the Foods tab')).toBeTruthy();
-    });
-
-    it('unmarks a food that is already pinned', async () => {
-      // Without this, a mis-tapped safe food is permanent: the flag drives
-      // the Foods tab's preferred row, and there is no other surface to
-      // clear it from.
-      queueLoad({ ...FOOD, isSafeFood: true });
-      await renderLoaded();
-      expect(screen.getByText('Pinned to the top of the Foods tab')).toBeTruthy();
-
-      await click('Mark as safe food');
-
-      await waitFor(() => expect(mockDb.writes).toHaveLength(1));
-      expect(mockDb.writes[0]).toEqual({ kind: 'update', values: { isSafeFood: false }, where: expect.anything() });
-      expect(screen.getByText('A food your child already accepts')).toBeTruthy();
-    });
-
-    it('leaves the on-screen state on the old value when the write fails', async () => {
-      (mockDb.db as { update: unknown }).update = () => ({
-        set: () => ({ where: () => Promise.reject(new Error('update failed')) }),
-      });
-
-      queueLoad();
-      await renderLoaded();
-      await click('Mark as safe food');
-
-      await waitFor(() => expect(alertSpy).toHaveBeenCalled());
-      expect(alertSpy.mock.calls[0][0]).toBe('Error');
-      // Showing the pinned copy after a failed write would tell the parent
-      // the food is pinned when the Foods tab will not pin it.
-      expect(screen.getByText('Mark as Safe Food')).toBeTruthy();
-      expect(screen.queryByText('Pinned to the top of the Foods tab')).toBeNull();
     });
 
     /**
@@ -1041,28 +1015,6 @@ describe('FoodDetailScreen', () => {
 
       expect(screen.getByText('Pinned to the top of the Foods tab')).toBeTruthy();
       expect(screen.getByLabelText('Change category, currently Vegetable')).toBeTruthy();
-    });
-
-    it('ignores a second tap while the first write is in flight', async () => {
-      // Two taps in one in-flight window both read the same `isSafeFood`, so
-      // both wrote the same value: the second tap was silently lost instead
-      // of being refused. The latch makes the refusal explicit.
-      queueLoad();
-      await renderLoaded();
-      const releaseToggle = holdFirstUpdate();
-
-      await click('Mark as safe food');
-      await click('Mark as safe food');
-      await releaseToggle();
-
-      expect(mockDb.writes).toHaveLength(0); // the held write is not recorded
-      expect(screen.getByText('Pinned to the top of the Foods tab')).toBeTruthy();
-
-      // ...and the latch is released, so the next tap un-pins it.
-      await click('Mark as safe food');
-      await waitFor(() => expect(mockDb.writes).toHaveLength(1));
-      expect(mockDb.writes[0]).toEqual({ kind: 'update', values: { isSafeFood: false }, where: expect.anything() });
-      expect(screen.getByText('A food your child already accepts')).toBeTruthy();
     });
 
     it('does not undo the toggle when a category change resolves after it', async () => {

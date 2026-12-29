@@ -130,6 +130,51 @@ describe('useFoodFieldEdits over real SQL', () => {
     expect(column('is_safe_food')).toEqual({ apple: 0, fig: 0, kiwi: 0, pear: 0 });
   });
 
+  it('a failed toggle alerts, leaves the flag as it was, and releases the latch', async () => {
+    const { result } = await setup();
+    jest.spyOn(mockSqlite.db, 'update').mockImplementationOnce(() => ({
+      set: () => ({ where: () => Promise.reject(new Error('disk I/O error')) }),
+    }) as never);
+    await act(() => result.current.toggleSafeFood());
+    expect(alertSpy).toHaveBeenCalledWith('Error', 'Failed to update safe-food status.');
+    // Showing "pinned" after a failed write would claim a pin the Foods tab will not show.
+    expect(column('is_safe_food').apple).toBe(0);
+    expect(result.current.food?.isSafeFood).toBe(false);
+
+    await act(() => result.current.toggleSafeFood());
+    expect(column('is_safe_food').apple).toBe(1);
+  });
+
+  it('a second toggle while the first is in flight is refused, not written twice', async () => {
+    const { result } = await setup();
+    // Hold the first UPDATE open, then let it through to real SQL.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const realUpdate = mockSqlite.db.update.bind(mockSqlite.db);
+    const updateSpy = jest.spyOn(mockSqlite.db, 'update').mockImplementationOnce(((table: never) => ({
+      set: (values: never) => ({
+        where: async (where: never) => {
+          await held;
+          return realUpdate(table).set(values).where(where);
+        },
+      }),
+    })) as never);
+
+    let first!: Promise<void>;
+    act(() => { first = result.current.toggleSafeFood(); });
+    // Both taps read isSafeFood = false, so an unguarded second tap would
+    // write true again and the parent's intent (pin, then unpin) is lost.
+    await act(() => result.current.toggleSafeFood());
+    expect(updateSpy).toHaveBeenCalledTimes(1);
+
+    await act(async () => { release(); await first; });
+    expect(column('is_safe_food').apple).toBe(1);
+
+    // The latch came back, so the next tap unpins.
+    await act(() => result.current.toggleSafeFood());
+    expect(column('is_safe_food').apple).toBe(0);
+  });
+
   it('writes from two fields in flight together both land on the row', async () => {
     const { result } = await setup();
     await act(async () => {
