@@ -14,6 +14,12 @@ a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md
   left alone, because their progress bar already carries a label and a value. +1 test
   that fails on the old screen, with the pluralisation removed, and with only the
   stage-row label removed.
+  Also in this session (test, no bump): three food-detail default-preparation tests
+  removed from `app/food/__tests__/id.test.tsx` (clear on re-tap, replace, failed write
+  with retry). `use-food-field-edits-sqlite.test.ts` gains the replace case and a
+  preparation failure test, so it now owns all three against real SQL (C15); +2 there,
+  -3 on the screen. Mutation-checked: a missing `prepLatch.release()`, a missing
+  `setEditingPrep(false)` and a missing `patchFood` each fail the hook test.
 - v0.5.328 — Fix (a11y): screen and section titles are headings. No `Text` in the app
   carried `accessibilityRole="header"`, so VoiceOver's Headings rotor and TalkBack's
   heading navigation found nothing, and a screen reader user had to swipe through every

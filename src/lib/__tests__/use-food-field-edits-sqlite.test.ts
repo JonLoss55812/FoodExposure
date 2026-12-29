@@ -92,6 +92,34 @@ describe('useFoodFieldEdits over real SQL', () => {
     expect(result.current.food?.defaultPreparation).toBeNull();
   });
 
+  it('a different preparation replaces the stored one rather than clearing it', async () => {
+    const { result } = await setup();
+    await act(() => result.current.selectPreparation('baked'));
+    await act(() => result.current.selectPreparation('fried'));
+    expect(column('default_preparation').apple).toBe('fried');
+    expect(result.current.food?.defaultPreparation).toBe('fried');
+  });
+
+  it('a failed preparation write alerts, keeps the picker open, and releases the latch', async () => {
+    const { result } = await setup();
+    // default_preparation has no CHECK, so no value makes SQLite refuse it.
+    jest.spyOn(mockSqlite.db, 'update').mockImplementationOnce(() => ({
+      set: () => ({ where: () => Promise.reject(new Error('disk I/O error')) }),
+    }) as never);
+    act(() => result.current.setEditingPrep(true));
+    await act(() => result.current.selectPreparation('roasted'));
+    expect(alertSpy).toHaveBeenCalledWith('Error', 'Failed to change preparation. Please try again.');
+    expect(column('default_preparation').apple).toBeNull();
+    expect(result.current.food?.defaultPreparation).toBeNull();
+    // Still open, so the retry is one tap, and not stuck on "saving".
+    expect(result.current.editingPrep).toBe(true);
+    expect(result.current.savingPrep).toBe(false);
+
+    await act(() => result.current.selectPreparation('roasted'));
+    expect(column('default_preparation').apple).toBe('roasted');
+    expect(result.current.editingPrep).toBe(false);
+  });
+
   it('the safe-food toggle flips only this food, both ways', async () => {
     const { result } = await setup();
     await act(() => result.current.toggleSafeFood());
