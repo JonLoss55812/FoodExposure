@@ -1,6 +1,6 @@
 # NEXT_STEPS.md
 
-Reviewed at: v0.5.329. 1395 tests pass across 85 suites. `npx tsc --noEmit` and
+Reviewed at: v0.5.329. 1393 tests pass across 85 suites. `npx tsc --noEmit` and
 `npx tsc --noEmit --noUnusedLocals` are both clean.
 
 This file lists only **open** work. At v0.5.240 it was cut from a 72 KB session log, which
@@ -143,13 +143,17 @@ on an item, because this file has lagged behind the code before.
 14. **Convex validators still spell out every enum** (`convex/schema.ts`,
     `convex/exposures.ts`). The Drizzle schema now takes the constants (critique-2026-12-25
     #2a, done). Generate the Convex ones from the same constants only if A1 keeps Convex.
-15. **`app/food/__tests__/id.test.tsx` is ~2,300 lines** though the screen moved its writes
+15. **`app/food/__tests__/id.test.tsx` is ~2,100 lines** though the screen moved its writes
     into five hooks with real-SQL tests. Prune screen tests whose assertions a
     `use-*-sqlite` test now owns, one `describe` at a time, mutation-checking each
-    (critique-2026-12-25). `delete` is done (v0.5.327). Checked and kept: the bump
+    (critique-2026-12-25). `delete`, `default preparation` and the safe-food toggle's
+    unpin/failure/second-tap tests are done (2026-12-29, no bump). Checked and kept: the bump
     describe's failure test, because `use-bump-stage-sqlite` never retries, so it alone
-    catches an unreleased latch. Adding a retry there would free it. `default preparation`
-    is next: the hook test covers pick/clear, but its failure test exercises category only.
+    catches an unreleased latch; and the safe-food describe's two category-concurrency
+    tests, because they run the screen's own `patchFood` (the hook test supplies its own).
+    Next: `category`'s failure test — the hook already fails a category write via the
+    CHECK and retries it, so the screen copy is likely prunable. Then the row-edit
+    describes against `use-exposure-row-edits-sqlite`.
 
 ### Caveats for future callers
 
