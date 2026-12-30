@@ -1013,6 +1013,10 @@ describe('FoodDetailScreen', () => {
    * stage the child never reached, which then drives the "Bump to X" target
    * and the dashboard's stage distribution.
    */
+  // The no-op re-pick handing the shared latch back, and a failed write with
+  // its retry, are owned by use-exposure-row-edits-sqlite.test.ts, against
+  // real SQL. These pin what only the screen can: the per-row chip row, the
+  // row label following the patch, and the Bump target following the stage.
   describe('edit an exposure stage', () => {
     const exp = (id: string, stage: string) => ({
       id,
@@ -1109,57 +1113,6 @@ describe('FoodDetailScreen', () => {
       await click('Set stage: Touch');
 
       await waitFor(() => expect(screen.getByLabelText('Bump to Taste')).toBeTruthy());
-    });
-
-    it('re-picking the current stage writes nothing and closes the row', async () => {
-      queueLoad(FOOD, [exp('exp-1', 'smell')]);
-      await renderLoaded();
-
-      await openEditor('Smell');
-      await click('Set stage: Smell');
-
-      expect(mockDb.writes).toHaveLength(0);
-      expect(screen.queryByLabelText('Set stage: Touch')).toBeNull();
-      expect(alertSpy).not.toHaveBeenCalled();
-
-      // The row-edit latch is shared by every row's editors, so a no-op that
-      // kept it would silently swallow every later correction on the screen.
-      await openEditor('Smell');
-      await click('Set stage: Touch');
-      await waitFor(() => expect(mockDb.writes).toHaveLength(1));
-      expect(mockDb.writes[0]).toMatchObject({ kind: 'update', values: { stage: 'touch' } });
-    });
-
-    it('alerts on a failed write, keeps the old stage, and stays retryable', async () => {
-      queueLoad(FOOD, [exp('exp-1', 'smell')]);
-      await renderLoaded();
-
-      // `failReads()` covers reads only; this screen's edit path issues a
-      // write, so replace `update` for exactly one call.
-      const target = mockDb.db as unknown as { update: (...a: unknown[]) => unknown };
-      const realUpdate = target.update;
-      let failed = false;
-      target.update = (...args: unknown[]) => {
-        if (failed) return realUpdate(...args);
-        failed = true;
-        return {
-          set: () => ({ where: () => Promise.reject(new Error('boom')) }),
-        };
-      };
-
-      await openEditor('Smell');
-      await click('Set stage: Taste');
-
-      await waitFor(() => expect(alertSpy).toHaveBeenCalled());
-      expect(alertSpy.mock.calls[0][0]).toBe('Error');
-      // No optimistic patch: the row still reads at its stored stage.
-      expect(screen.getByLabelText(/^Change stage of Smell exposure from /)).toBeTruthy();
-      // The chip row is left open so the retry is one tap, and the latch was
-      // released in `finally` so the retry actually reaches the DB.
-      expect(screen.getByLabelText('Set stage: Taste')).toBeTruthy();
-
-      await click('Set stage: Taste');
-      await waitFor(() => expect(mockDb.writes).toHaveLength(1));
     });
   });
 

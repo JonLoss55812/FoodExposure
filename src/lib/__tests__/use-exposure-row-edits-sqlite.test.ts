@@ -81,6 +81,39 @@ describe('useExposureRowEdits over real SQL', () => {
     expect(row('e1').stage).toBe('eat');
   });
 
+  it('re-picking the current stage writes nothing, closes the row, and releases the latch', async () => {
+    const { result, row } = await setup();
+    // Rewriting the same value leaves no trace in the rows, so watch the call.
+    const updateSpy = jest.spyOn(mockSqlite.db, 'update');
+    act(() => result.current.toggleEditor(row('e2'), 'stage'));
+    await act(() => result.current.selectStage(row('e2'), 'smell'));
+    expect(updateSpy).not.toHaveBeenCalled();
+    expect(result.current.editing).toBeNull();
+
+    // The latch is shared by every row's editors, so a no-op that kept it
+    // would swallow every later correction on the screen.
+    await act(() => result.current.selectStage(row('e2'), 'touch'));
+    expect(column('stage').e2).toBe('touch');
+  });
+
+  it('a failed stage write alerts, leaves the row as it was, and stays retryable', async () => {
+    const { result, row } = await setup();
+    act(() => result.current.toggleEditor(row('e1'), 'stage'));
+    // A CHECK violation: the stage enum is enforced in SQL, not just in TypeScript.
+    await act(() => result.current.selectStage(row('e1'), 'not-a-stage' as never));
+    expect(alertSpy).toHaveBeenCalledWith('Error', 'Failed to change stage. Please try again.');
+    // No optimistic patch, in SQLite or in the list the screen renders.
+    expect(column('stage').e1).toBe('touch');
+    expect(row('e1').stage).toBe('touch');
+    // Left open so the retry is one tap, and not stuck on "saving".
+    expect(result.current.editing).toEqual({ id: 'e1', field: 'stage' });
+    expect(result.current.saving).toBeNull();
+
+    await act(() => result.current.selectStage(row('e1'), 'taste'));
+    expect(column('stage').e1).toBe('taste');
+    expect(result.current.editing).toBeNull();
+  });
+
   it('a rating correction writes only the edited exposure', async () => {
     const { result, row } = await setup();
     await act(() => result.current.selectRating(row('e2'), 4));
