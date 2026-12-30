@@ -75,6 +75,10 @@ describe('useFoodFieldEdits over real SQL', () => {
     await act(() => result.current.selectCategory('fruit'));
     expect(updateSpy).not.toHaveBeenCalled();
     expect(result.current.editingCategory).toBe(false);
+
+    // The no-op hands the latch back: a real change made afterwards still saves.
+    await act(() => result.current.selectCategory('vegetable'));
+    expect(column('category').apple).toBe('vegetable');
   });
 
   it('a preparation pick writes only this food, and re-tapping it clears to NULL', async () => {
@@ -191,12 +195,18 @@ describe('useFoodFieldEdits over real SQL', () => {
   it('a failed write alerts, leaves the row as it was, and releases the latch', async () => {
     const { result } = await setup();
     // A CHECK violation: the enum is enforced in SQL, not just in TypeScript.
+    act(() => result.current.setEditingCategory(true));
     await act(() => result.current.selectCategory('not-a-category' as never));
     expect(alertSpy).toHaveBeenCalledWith('Error', 'Failed to change category. Please try again.');
     expect(column('category').apple).toBe('fruit');
+    expect(result.current.food?.category).toBe('fruit');
+    // Still open, so the retry is one tap, and not stuck on "saving".
+    expect(result.current.editingCategory).toBe(true);
     expect(result.current.savingCategory).toBe(false);
 
     await act(() => result.current.selectCategory('grain'));
     expect(column('category').apple).toBe('grain');
+    expect(result.current.food?.category).toBe('grain');
+    expect(result.current.editingCategory).toBe(false);
   });
 });

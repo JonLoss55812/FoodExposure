@@ -543,6 +543,8 @@ describe('FoodDetailScreen', () => {
     });
   });
 
+  // A failed write with its retry, and the no-op re-pick handing the latch
+  // back, are owned by use-food-field-edits-sqlite.test.ts, against real SQL.
   describe('category (v0.5.159)', () => {
     it('opens a chip row from the category tag', async () => {
       queueLoad();
@@ -590,42 +592,6 @@ describe('FoodDetailScreen', () => {
       // point, the row must not be reachable as a write with no change.
       expect(mockDb.writes).toHaveLength(0);
       expect(screen.queryByLabelText('Category: Protein')).toBeNull();
-
-      // The no-op must hand the latch back: a real change made afterwards
-      // still has to save, not be silently swallowed.
-      await click('Change category, currently Fruit');
-      await click('Category: Vegetable');
-      await waitFor(() => expect(mockDb.writes).toHaveLength(1));
-      expect(mockDb.writes[0]).toMatchObject({ kind: 'update', values: { category: 'vegetable' } });
-    });
-
-    it('alerts on a failed write and leaves the row open to retry', async () => {
-      queueLoad();
-      await renderLoaded();
-
-      let failNext = true;
-      (mockDb.db as { update: unknown }).update = () => ({
-        set: (values: unknown) => ({
-          where: (where: unknown) => {
-            if (failNext) return Promise.reject(new Error('update failed'));
-            mockDb.writes.push({ kind: 'update' as const, values, where });
-            return Promise.resolve();
-          },
-        }),
-      });
-
-      await click('Change category, currently Fruit');
-      await click('Category: Grain');
-
-      expect(alertSpy).toHaveBeenCalledWith('Error', expect.stringContaining('Failed to change category'));
-      // Still Fruit, and the chip row is still open, so the retry is one tap.
-      expect(screen.getByLabelText('Change category, currently Fruit')).toBeTruthy();
-
-      // The latch is released in `finally`, so the retry is not stranded.
-      failNext = false;
-      await click('Category: Grain');
-      await waitFor(() => expect(mockDb.writes).toHaveLength(1));
-      expect(screen.getByLabelText('Change category, currently Grain')).toBeTruthy();
     });
   });
 
