@@ -1,6 +1,6 @@
 # NEXT_STEPS.md
 
-Reviewed at: v0.5.329. 1393 tests pass across 85 suites. `npx tsc --noEmit` and
+Reviewed at: v0.5.329. 1392 tests pass across 85 suites. `npx tsc --noEmit` and
 `npx tsc --noEmit --noUnusedLocals` are both clean.
 
 This file lists only **open** work. At v0.5.240 it was cut from a 72 KB session log, which
@@ -147,13 +147,16 @@ on an item, because this file has lagged behind the code before.
     into five hooks with real-SQL tests. Prune screen tests whose assertions a
     `use-*-sqlite` test now owns, one `describe` at a time, mutation-checking each
     (critique-2026-12-25). `delete`, `default preparation` and the safe-food toggle's
-    unpin/failure/second-tap tests are done (2026-12-29, no bump). Checked and kept: the bump
-    describe's failure test, because `use-bump-stage-sqlite` never retries, so it alone
-    catches an unreleased latch; and the safe-food describe's two category-concurrency
-    tests, because they run the screen's own `patchFood` (the hook test supplies its own).
-    Next: `category`'s failure test — the hook already fails a category write via the
-    CHECK and retries it, so the screen copy is likely prunable. Then the row-edit
-    describes against `use-exposure-row-edits-sqlite`.
+    unpin/failure/second-tap tests are done (2026-12-29, no bump), as are `category`'s
+    failure test and no-op latch check, and `edit an exposure stage`'s no-op and failure
+    tests (2026-12-29, no bump; each move mutation-checked against the hook). Checked and
+    kept: the bump describe's failure test, because `use-bump-stage-sqlite` never retries,
+    so it alone catches an unreleased latch; the safe-food describe's two
+    category-concurrency tests, because they run the screen's own `patchFood` (the hook
+    test supplies its own); and the stage describe's bump-target tests, which only the
+    screen can show. Next: the `rating`, `note` and `date` row-edit describes against
+    `use-exposure-row-edits-sqlite`, whose hook test today has only one happy-path test
+    each — add the hook's no-op/clear/failure counterparts first, then prune.
 
 ### Caveats for future callers
 
