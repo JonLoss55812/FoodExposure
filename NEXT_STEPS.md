@@ -1,6 +1,6 @@
 # NEXT_STEPS.md
 
-Reviewed at: v0.5.329. 1392 tests pass across 85 suites. `npx tsc --noEmit` and
+Reviewed at: v0.5.329. 1393 tests pass across 85 suites. `npx tsc --noEmit` and
 `npx tsc --noEmit --noUnusedLocals` are both clean.
 
 This file lists only **open** work. At v0.5.240 it was cut from a 72 KB session log, which
@@ -154,9 +154,13 @@ on an item, because this file has lagged behind the code before.
     so it alone catches an unreleased latch; the safe-food describe's two
     category-concurrency tests, because they run the screen's own `patchFood` (the hook
     test supplies its own); and the stage describe's bump-target tests, which only the
-    screen can show. Next: the `rating`, `note` and `date` row-edit describes against
-    `use-exposure-row-edits-sqlite`, whose hook test today has only one happy-path test
-    each — add the hook's no-op/clear/failure counterparts first, then prune.
+    screen can show. The `rating`, `note` and `date` row-edit describes are done too
+    (2026-12-30, no bump): the hook test gained clear/no-op/rejection/failure tests (12
+    mutants, all caught) and eight screen tests moved. Kept on the screen: clear-and-reopen
+    (the re-opened editor renders from the patched list), same-day no-op, the two malformed
+    date drafts (`2026-9-10`, `2026-02-30`, which the hook test does not type) and Cancel.
+    What remains in `id.test.tsx` is mostly rendering, bump targets and load failures;
+    prune further only where a hook test already asserts the same thing.
 
 ### Caveats for future callers
 
