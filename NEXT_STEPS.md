@@ -1,6 +1,6 @@
 # NEXT_STEPS.md
 
-Reviewed at: v0.5.329. 1393 tests pass across 85 suites. `npx tsc --noEmit` and
+Reviewed at: v0.5.329. 1391 tests pass across 85 suites. `npx tsc --noEmit` and
 `npx tsc --noEmit --noUnusedLocals` are both clean.
 
 This file lists only **open** work. At v0.5.240 it was cut from a 72 KB session log, which
@@ -116,9 +116,11 @@ on an item, because this file has lagged behind the code before.
 6. **Tab focus reloads run every time.** At current data sizes that is fine. If a family
    reaches thousands of exposures, run them only when a store-level "data changed" counter
    has moved.
-8. **About 13 hand-written fail-once write overrides remain** in the `food/[id]`, `foods`,
-   `log` and `settings` tests. Move one to `mockDb.failNextWrite()` only if it really means
-   "fail the next write, then retry".
+8. **Most fail-once write overrides are now `mockDb.failNextWrite()`** (2026-12-31, no
+   bump: log insert, foods merge, settings rename, food-detail bump and row delete). The
+   ones left are deliberate: `foods.test` "fails partway" (lets the first update land),
+   the safe-food `holdFirstUpdate` (holds a write open), and `settings.test` "cascade
+   fails" (a fresh db with `failReads()`; converting it is equivalent but buys nothing).
 9. **The per-screen dark-mode tests are done. Do not add more** (critique-2026-11-13 #1).
    Every screen and component has one, and `no-colour-literals.test.ts` catches a
    hard-coded colour anywhere. The jsdom colour quirks they relied on are in the
@@ -159,6 +161,11 @@ on an item, because this file has lagged behind the code before.
     mutants, all caught) and eight screen tests moved. Kept on the screen: clear-and-reopen
     (the re-opened editor renders from the patched list), same-day no-op, the two malformed
     date drafts (`2026-9-10`, `2026-02-30`, which the hook test does not type) and Cancel.
+    The `rename` describe is done too (2026-12-31, no bump): the hook test gained the
+    unchanged no-op, case-only fix, typed survivor spelling and failed-read latch tests
+    (6 mutants, all caught) and six screen tests went. Kept on the screen: both confirms'
+    copy, the merge write order and exit, the happy path and Cancel. The confirm copy is
+    built in the hook, so it could move too if the screen describe ever needs trimming.
     What remains in `id.test.tsx` is mostly rendering, bump targets and load failures;
     prune further only where a hook test already asserts the same thing.
 
