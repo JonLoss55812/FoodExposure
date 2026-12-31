@@ -679,19 +679,7 @@ describe('SettingsScreen — Rename Child', () => {
     await click('Rename Emma');
     await typeName('Emmaline');
 
-    // failReads() only covers reads; this screen's rename issues none.
-    const dbRef = mockDb.db as { update: (...a: unknown[]) => unknown };
-    const realUpdate = dbRef.update;
-    let failed = false;
-    dbRef.update = (...args: unknown[]) => {
-      if (!failed) {
-        failed = true;
-        return {
-          set: () => ({ where: () => Promise.reject(new Error('write failed')) }),
-        };
-      }
-      return realUpdate(...args);
-    };
+    mockDb.failNextWrite();
 
     await click('Save name for Emma');
     await waitFor(() =>

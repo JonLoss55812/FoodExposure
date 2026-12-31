@@ -580,18 +580,12 @@ describe('FoodsScreen', () => {
       await waitFor(() =>
         expect(screen.getByLabelText('Merge duplicates of Apple')).toBeTruthy(),
       );
-      // `failReads()` covers reads only, so the merge's catch block is
-      // reached by replacing `update` for the duration of the attempt — the
-      // v0.5.159 inline pattern.
-      const realUpdate = (mockDb.db as { update: unknown }).update;
-      (mockDb.db as { update: unknown }).update = () => {
-        throw new Error('update failed');
-      };
+      // The merge's first write fails, so nothing moves.
+      mockDb.failNextWrite(new Error('update failed'));
       // The reload that follows a failed merge: nothing moved, both remain.
       queueLoad([APPLE, APPLE_LOWER]);
       await click('Merge duplicates of Apple');
       await confirmAlert(alertSpy, 'Merge');
-      (mockDb.db as { update: unknown }).update = realUpdate;
 
       await waitFor(() =>
         expect(alertSpy.mock.calls.some((c) => c[0] === 'Error')).toBe(true),

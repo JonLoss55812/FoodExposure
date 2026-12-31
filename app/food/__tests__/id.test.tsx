@@ -411,18 +411,13 @@ describe('FoodDetailScreen', () => {
       await startRename('pear');
       await confirmAlert(alertSpy, 'Merge');
 
-      const dbRef = mockDb.db as { update: (...a: unknown[]) => unknown };
-      const realUpdate = dbRef.update;
-      dbRef.update = () => ({
-        set: () => ({ where: () => Promise.reject(new Error('merge failed')) }),
-      });
+      mockDb.failNextWrite(new Error('merge failed'));
       await pressAlertButton(alertSpy, 'Merge');
 
       await waitFor(() =>
         expect(alertSpy.mock.calls.some((c) => c[0] === 'Error')).toBe(true)
       );
       expect(mockRouter.replace).not.toHaveBeenCalled();
-      dbRef.update = realUpdate;
 
       // The editor is still open on the typed name, so a retry is Save again —
       // and it must reach the merge, not be swallowed by a stranded latch.
@@ -769,14 +764,7 @@ describe('FoodDetailScreen', () => {
     });
 
     it('alerts on a failed bump and stays retryable', async () => {
-      let failNext = true;
-      (mockDb.db as { insert: unknown }).insert = () => ({
-        values: (values: unknown) => {
-          if (failNext) return Promise.reject(new Error('insert failed'));
-          mockDb.writes.push({ kind: 'insert', values });
-          return Promise.resolve();
-        },
-      });
+      mockDb.failNextWrite(new Error('insert failed'));
 
       queueLoad();
       await renderLoaded();
@@ -787,7 +775,6 @@ describe('FoodDetailScreen', () => {
       expect(alertSpy.mock.calls[0][0]).toBe('Error');
 
       // The latch is released in `finally`, so the retry gets through.
-      failNext = false;
       queueOwnChildThenReload();
       await tapBump('Bump to Tolerate');
       await waitFor(() => expect(mockDb.writes).toHaveLength(1));
@@ -890,14 +877,7 @@ describe('FoodDetailScreen', () => {
     });
 
     it('alerts on a failed delete, keeps the row, and stays retryable', async () => {
-      let failNext = true;
-      (mockDb.db as { delete: unknown }).delete = () => ({
-        where: (where: unknown) => {
-          if (failNext) return Promise.reject(new Error('delete failed'));
-          mockDb.writes.push({ kind: 'delete', where });
-          return Promise.resolve();
-        },
-      });
+      mockDb.failNextWrite(new Error('delete failed'));
 
       queueLoad(FOOD, [exp('exp-1', 'smell')]);
       await renderLoaded();
@@ -911,7 +891,6 @@ describe('FoodDetailScreen', () => {
       expect(screen.getByText('Exposure History (1)')).toBeTruthy();
 
       // The latch is released in `finally`, so the retry gets through.
-      failNext = false;
       alertSpy.mockClear();
       fireEvent.click(deleteRow('Smell'));
       await confirmAlert(alertSpy, 'Delete');

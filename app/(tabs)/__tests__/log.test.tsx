@@ -599,9 +599,7 @@ describe('LogExposureScreen', () => {
 
     const chip = screen.getByLabelText('Select Apple');
     // Fail the insert only, after the load has already resolved.
-    (mockDb.db as { insert: unknown }).insert = () => ({
-      values: () => Promise.reject(new Error('insert failed')),
-    });
+    mockDb.failNextWrite(new Error('insert failed'));
     fireEvent.click(chip);
     tapSave();
 
@@ -615,7 +613,8 @@ describe('LogExposureScreen', () => {
     expect(screen.queryByText('Select a food')).toBeNull();
     tapSave();
     await waitFor(() => expect(alertSpy).toHaveBeenCalledTimes(2));
-    expect(screen.queryByText('Select a food')).toBeNull();
+    expect(alertSpy.mock.calls[1][0]).toBe('Logged!');
+    expect(mockDb.writes).toHaveLength(1);
   });
 
   // This is the screen a parent uses at every meal, so a light token left on
