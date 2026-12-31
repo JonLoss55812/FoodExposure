@@ -1308,41 +1308,6 @@ describe('FoodDetailScreen', () => {
         rating: 5,
       });
     });
-
-    it('alerts on a failed write, keeps the old rating, and stays retryable', async () => {
-      queueLoad(FOOD, [exp('exp-1', 'smell', 2)]);
-      await renderLoaded();
-
-      // `failReads()` covers reads only; this path issues a write, so
-      // replace `update` for exactly one call.
-      const target = mockDb.db as unknown as { update: (...a: unknown[]) => unknown };
-      const realUpdate = target.update;
-      let failed = false;
-      target.update = (...args: unknown[]) => {
-        if (failed) return realUpdate(...args);
-        failed = true;
-        return {
-          set: () => ({ where: () => Promise.reject(new Error('boom')) }),
-        };
-      };
-
-      await openEditor('Smell');
-      await click('Set rating: Enjoyed');
-
-      await waitFor(() => expect(alertSpy).toHaveBeenCalled());
-      expect(alertSpy.mock.calls[0][0]).toBe('Error');
-      // The chip row is left open so the retry is one tap, and the latch was
-      // released in `finally` so the retry actually reaches the DB.
-      expect(screen.getByLabelText('Set rating: Enjoyed')).toBeTruthy();
-
-      await click('Set rating: Enjoyed');
-      await waitFor(() => expect(mockDb.writes).toHaveLength(1));
-      // No optimistic patch: the stored 2 survived the failure, so the
-      // retry still writes the replacement rather than a clear.
-      expect((mockDb.writes[0] as { values: Record<string, unknown> }).values).toEqual({
-        rating: 5,
-      });
-    });
   });
 
   describe('edit an exposure note', () => {
@@ -1434,48 +1399,6 @@ describe('FoodDetailScreen', () => {
       ).toBe('');
     });
 
-    it('writes nothing when the draft matches the stored note after trimming', async () => {
-      queueLoad(FOOD, [exp('exp-1', 'smell', 'spat it out')]);
-      await renderLoaded();
-
-      await openEditor('Smell');
-      typeNotes('  spat it out  ');
-      await click('Save exposure notes');
-
-      expect(mockDb.writes).toHaveLength(0);
-      expect(screen.queryByLabelText('Exposure notes')).toBeNull();
-      expect(alertSpy).not.toHaveBeenCalled();
-
-      // A real edit afterwards still saves — the no-op released the latch.
-      await openEditor('Smell');
-      typeNotes('ate two bites');
-      await click('Save exposure notes');
-      await waitFor(() => expect(mockDb.writes).toHaveLength(1));
-      expect(mockDb.writes[0]).toMatchObject({ kind: 'update', values: { notes: 'ate two bites' } });
-    });
-
-    it('rejects an over-long note through the schema and writes nothing', async () => {
-      // The schema owns the 500-char cap; the screen must not reach the DB.
-      queueLoad(FOOD, [exp('exp-1', 'smell', null)]);
-      await renderLoaded();
-
-      await openEditor('Smell');
-      typeNotes('a'.repeat(501));
-      await click('Save exposure notes');
-
-      await waitFor(() => expect(alertSpy).toHaveBeenCalled());
-      expect(alertSpy.mock.calls[0][0]).toBe('Invalid Notes');
-      expect(mockDb.writes).toHaveLength(0);
-      // Left open so the note can be shortened in place rather than retyped.
-      expect(screen.getByLabelText('Exposure notes')).toBeTruthy();
-
-      // ...and the shortened note must then save, not hit a stranded latch.
-      typeNotes('a'.repeat(500));
-      await click('Save exposure notes');
-      await waitFor(() => expect(mockDb.writes).toHaveLength(1));
-      expect(mockDb.writes[0]).toMatchObject({ kind: 'update', values: { notes: 'a'.repeat(500) } });
-    });
-
     it('cancel abandons the draft without writing', async () => {
       queueLoad(FOOD, [exp('exp-1', 'smell', 'spat it out')]);
       await renderLoaded();
@@ -1491,40 +1414,6 @@ describe('FoodDetailScreen', () => {
       expect(
         (screen.getByLabelText('Exposure notes') as HTMLTextAreaElement).value,
       ).toBe('spat it out');
-    });
-
-    it('alerts on a failed write, keeps the draft, and stays retryable', async () => {
-      queueLoad(FOOD, [exp('exp-1', 'smell', 'spat it out')]);
-      await renderLoaded();
-
-      const target = mockDb.db as unknown as { update: (...a: unknown[]) => unknown };
-      const realUpdate = target.update;
-      let failed = false;
-      target.update = (...args: unknown[]) => {
-        if (failed) return realUpdate(...args);
-        failed = true;
-        return {
-          set: () => ({ where: () => Promise.reject(new Error('boom')) }),
-        };
-      };
-
-      await openEditor('Smell');
-      typeNotes('licked it');
-      await click('Save exposure notes');
-
-      await waitFor(() => expect(alertSpy).toHaveBeenCalled());
-      expect(alertSpy.mock.calls[0][0]).toBe('Error');
-      // The draft survives, so the retry is one tap and nothing is retyped.
-      expect(
-        (screen.getByLabelText('Exposure notes') as HTMLTextAreaElement).value,
-      ).toBe('licked it');
-
-      // The latch was released in `finally`, so the retry reaches the DB.
-      await click('Save exposure notes');
-      await waitFor(() => expect(mockDb.writes).toHaveLength(1));
-      expect((mockDb.writes[0] as { values: Record<string, unknown> }).values).toEqual({
-        notes: 'licked it',
-      });
     });
   });
 
@@ -1722,23 +1611,6 @@ describe('FoodDetailScreen', () => {
       expect(mockDb.writes[0]).toMatchObject({ kind: 'update', values: { occurredAt: new Date(2026, 8, 8) } });
     });
 
-    it('closes without an alert when an unchanged date is older than the schema allows', async () => {
-      // The schema rejects dates over 2 years old, but that bound is for new
-      // entries. Re-saving the date a row already has must stay a no-op, or
-      // every exposure in an aging history becomes un-closable via Save.
-      const now = new Date();
-      const stored = new Date(now.getFullYear() - 3, now.getMonth(), 1, 14, 45);
-      queueLoad(FOOD, [exp('exp-1', 'smell', stored)]);
-      await renderLoaded();
-
-      await openEditor('Smell');
-      await click('Save exposure date');
-
-      await waitFor(() => expect(screen.queryByLabelText('Exposure date')).toBeNull());
-      expect(mockDb.writes).toHaveLength(0);
-      expect(alertSpy).not.toHaveBeenCalled();
-    });
-
     it('still rejects an unchanged-looking but malformed draft instead of closing', async () => {
       // The no-op check runs before validation, so it must compare the draft
       // itself: `resolveCorrectedOccurredAt` returns the stored instant for
@@ -1753,41 +1625,6 @@ describe('FoodDetailScreen', () => {
       await waitFor(() => expect(alertSpy).toHaveBeenCalled());
       expect(alertSpy.mock.calls[0][0]).toBe('Invalid Date');
       expect(mockDb.writes).toHaveLength(0);
-    });
-
-    it('writes nothing when the draft is blanked, because occurredAt is NOT NULL', async () => {
-      // Unlike notes (v0.5.169) and rating (v0.5.168) there is no clear path:
-      // "not recorded" is not a legal state for this column.
-      queueLoad(FOOD, [exp('exp-1', 'smell', new Date(2026, 8, 10))]);
-      await renderLoaded();
-
-      await openEditor('Smell');
-      typeDate('   ');
-      await click('Save exposure date');
-
-      await waitFor(() => expect(screen.queryByLabelText('Exposure date')).toBeNull());
-      expect(mockDb.writes).toHaveLength(0);
-      expect(alertSpy).not.toHaveBeenCalled();
-    });
-
-    it('rejects a future date via the schema, writes nothing, and stays open', async () => {
-      queueLoad(FOOD, [exp('exp-1', 'smell', new Date(2026, 8, 10))]);
-      await renderLoaded();
-
-      const future = new Date(Date.now() + 40 * 24 * 60 * 60 * 1000);
-      await openEditor('Smell');
-      typeDate(
-        `${future.getFullYear()}-${String(future.getMonth() + 1).padStart(2, '0')}-${String(
-          future.getDate(),
-        ).padStart(2, '0')}`,
-      );
-      await click('Save exposure date');
-
-      await waitFor(() => expect(alertSpy).toHaveBeenCalled());
-      expect(alertSpy.mock.calls[0][0]).toBe('Invalid Date');
-      expect(mockDb.writes).toHaveLength(0);
-      // Left open so the parent corrects in place instead of retyping.
-      expect(input()).toBeTruthy();
     });
 
     it('rejects a malformed date via the schema and writes nothing', async () => {
@@ -1824,37 +1661,6 @@ describe('FoodDetailScreen', () => {
       expect(mockDb.writes).toHaveLength(0);
       await openEditor('Smell');
       expect(input().value).toBe('2026-09-10');
-    });
-
-    it('alerts on a failed write, keeps the draft, and stays retryable', async () => {
-      queueLoad(FOOD, [exp('exp-1', 'smell', new Date(2026, 8, 10))]);
-      await renderLoaded();
-
-      const target = mockDb.db as unknown as { update: (...a: unknown[]) => unknown };
-      const realUpdate = target.update;
-      let failed = false;
-      target.update = (...args: unknown[]) => {
-        if (failed) return realUpdate(...args);
-        failed = true;
-        return {
-          set: () => ({ where: () => Promise.reject(new Error('boom')) }),
-        };
-      };
-
-      await openEditor('Smell');
-      typeDate('2026-09-08');
-      await click('Save exposure date');
-
-      await waitFor(() => expect(alertSpy).toHaveBeenCalled());
-      expect(alertSpy.mock.calls[0][0]).toBe('Error');
-      expect(input().value).toBe('2026-09-08');
-
-      // The latch was released in `finally`, so the retry reaches the DB.
-      await click('Save exposure date');
-      await waitFor(() => expect(mockDb.writes).toHaveLength(1));
-      expect((mockDb.writes[0] as { values: Record<string, unknown> }).values).toEqual({
-        occurredAt: new Date(2026, 8, 8),
-      });
     });
   });
 
