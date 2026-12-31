@@ -218,44 +218,13 @@ describe('FoodDetailScreen', () => {
     });
   });
 
+  /**
+   * Invalid names, the unchanged-name no-op, the case-only fix, the typed
+   * spelling surviving a merge, and the failed read/merge latch releases are
+   * owned by use-food-rename-sqlite.test.ts, against real SQL. These pin the
+   * screen: the editor wiring, the two confirms' copy and the merge's exit.
+   */
   describe('rename (v0.5.145)', () => {
-    it('rejects a whitespace-only name through the shared foodSchema and writes nothing', async () => {
-      queueLoad();
-      await renderLoaded();
-      await startRename('   ');
-
-      await waitFor(() => expect(alertSpy).toHaveBeenCalled());
-      expect(alertSpy.mock.calls[0][0]).toBe('Invalid Name');
-      expect(mockDb.writes).toHaveLength(0);
-      // The editor stays open so the parent can correct in place, and the
-      // correction must save rather than be dropped by a stranded latch.
-      expect(screen.getByLabelText('Food name')).toBeTruthy();
-
-      mockDb.queueSelect([{ id: 'food-1', name: 'Apple' }]);
-      fireEvent.change(screen.getByLabelText('Food name'), { target: { value: 'Green Apple' } });
-      await act(async () => {
-        fireEvent.click(screen.getByLabelText('Save food name'));
-      });
-      await waitFor(() => expect(mockDb.writes).toHaveLength(1));
-    });
-
-    it('closes the editor without a query when the name is unchanged after trimming', async () => {
-      queueLoad();
-      await renderLoaded();
-      const readsAfterLoad = mockDb.selectCount();
-      await startRename('  Apple  ');
-
-      await waitFor(() => expect(screen.getByLabelText('Rename Apple')).toBeTruthy());
-      expect(mockDb.writes).toHaveLength(0);
-      expect(mockDb.selectCount()).toBe(readsAfterLoad);
-      expect(alertSpy).not.toHaveBeenCalled();
-
-      // A later real rename still goes through.
-      mockDb.queueSelect([{ id: 'food-1', name: 'Apple' }]);
-      await startRename('Green Apple');
-      await waitFor(() => expect(mockDb.writes).toHaveLength(1));
-    });
-
     it('blocks a rename that would collide with a different food (v0.5.136 guard)', async () => {
       queueLoad();
       await renderLoaded();
@@ -361,25 +330,6 @@ describe('FoodDetailScreen', () => {
     });
 
     /**
-     * The parent typed the corrected spelling; merging into a twin that
-     * differs only in casing must not throw that spelling away.
-     */
-    it('gives the surviving food the spelling the parent typed', async () => {
-      queueLoad();
-      await renderLoaded();
-      mockDb.queueSelect([
-        { id: 'food-1', name: 'Apple' },
-        { id: 'food-2', name: 'pear' },
-      ]);
-      await startRename('  Pear ');
-      await confirmAlert(alertSpy, 'Merge');
-      await pressAlertButton(alertSpy, 'Merge');
-
-      await waitFor(() => expect(mockDb.writes).toHaveLength(6));
-      expect((mockDb.writes[4] as { values: { name?: string } }).values.name).toBe('Pear');
-    });
-
-    /**
      * The second confirm must name the food as it will be after the merge.
      * mergeFoods renames the survivor to the typed spelling (v0.5.216), so
      * naming the twin's old casing described a row that would not exist.
@@ -401,50 +351,6 @@ describe('FoodDetailScreen', () => {
       expect(body).not.toContain('"pear"');
     });
 
-    it('alerts and stays on the screen when the merge fails', async () => {
-      queueLoad();
-      await renderLoaded();
-      mockDb.queueSelect([
-        { id: 'food-1', name: 'Apple' },
-        { id: 'food-2', name: 'Pear' },
-      ]);
-      await startRename('pear');
-      await confirmAlert(alertSpy, 'Merge');
-
-      mockDb.failNextWrite(new Error('merge failed'));
-      await pressAlertButton(alertSpy, 'Merge');
-
-      await waitFor(() =>
-        expect(alertSpy.mock.calls.some((c) => c[0] === 'Error')).toBe(true)
-      );
-      expect(mockRouter.replace).not.toHaveBeenCalled();
-
-      // The editor is still open on the typed name, so a retry is Save again —
-      // and it must reach the merge, not be swallowed by a stranded latch.
-      mockDb.queueSelect([
-        { id: 'food-1', name: 'Apple' },
-        { id: 'food-2', name: 'Pear' },
-      ]);
-      alertSpy.mockClear();
-      await act(async () => {
-        fireEvent.click(screen.getByLabelText('Save food name'));
-      });
-      await confirmAlert(alertSpy, 'Merge');
-      await pressAlertButton(alertSpy, 'Merge');
-      await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith('/(tabs)/foods'));
-    });
-
-    it('allows a case-only fix, which collides only with the food itself', async () => {
-      queueLoad();
-      await renderLoaded();
-      mockDb.queueSelect([{ id: 'food-1', name: 'Apple' }]);
-      await startRename('APPLE');
-
-      await waitFor(() => expect(screen.getByLabelText('Rename APPLE')).toBeTruthy());
-      expect(mockDb.writes).toEqual([{ kind: 'update', values: { name: 'APPLE' }, where: expect.anything() }]);
-      expect(alertSpy).not.toHaveBeenCalled();
-    });
-
     it('persists the trimmed name and closes the editor on the happy path', async () => {
       queueLoad();
       await renderLoaded();
@@ -454,19 +360,6 @@ describe('FoodDetailScreen', () => {
       await waitFor(() => expect(screen.getByLabelText('Rename Broccoli')).toBeTruthy());
       expect(mockDb.writes).toEqual([{ kind: 'update', values: { name: 'Broccoli' }, where: expect.anything() }]);
       expect(screen.queryByLabelText('Food name')).toBeNull();
-    });
-
-    it('releases the rename latch after a failure so a retry re-queries', async () => {
-      queueLoad();
-      await renderLoaded();
-      mockDb.failReads();
-      await startRename('Broccoli');
-      await waitFor(() => expect(alertSpy).toHaveBeenCalled());
-      expect(alertSpy.mock.calls[0][0]).toBe('Error');
-
-      const readsAfterFirst = mockDb.selectCount();
-      await click('Save food name');
-      await waitFor(() => expect(mockDb.selectCount()).toBeGreaterThan(readsAfterFirst));
     });
 
     it('abandons the draft when the parent cancels', async () => {

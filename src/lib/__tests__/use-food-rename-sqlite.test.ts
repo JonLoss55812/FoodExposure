@@ -137,4 +137,52 @@ describe('useFoodRename over real SQL', () => {
     await rename(result, 'Red Apple');
     expect(names().apple).toBe('Red Apple');
   });
+
+  it('a name unchanged after trimming closes the editor without a read or a write', async () => {
+    const { result } = await setup();
+    const selectSpy = jest.spyOn(mockSqlite.db, 'select');
+    await rename(result, '  Apple  ');
+    expect(selectSpy).not.toHaveBeenCalled();
+    expect(result.current.editingName).toBe(false);
+    expect(alertSpy).not.toHaveBeenCalled();
+    selectSpy.mockRestore();
+
+    // The early return released the latch, so a real rename still lands.
+    await rename(result, 'Green Apple');
+    expect(names().apple).toBe('Green Apple');
+  });
+
+  it('a case-only fix collides only with the food itself, so it saves', async () => {
+    const { result } = await setup();
+    await rename(result, 'APPLE');
+    expect(alertSpy).not.toHaveBeenCalled();
+    expect(names().apple).toBe('APPLE');
+  });
+
+  it('the merge gives the survivor the spelling the parent typed', async () => {
+    const { result } = await setup();
+    await rename(result, ' PEAR ');
+    await press('Merge');
+    expect(alertSpy.mock.calls.at(-1)?.[1]).toContain('will move to "PEAR"');
+    await press('Merge');
+    expect(names()).toEqual({ fig: 'Fig', kiwi: 'Kiwi', pear: 'PEAR' });
+  });
+
+  it('a failed sibling read says so, writes nothing and releases the latch', async () => {
+    const { result } = await setup();
+    const selectSpy = jest.spyOn(mockSqlite.db, 'select').mockImplementationOnce(() => {
+      throw new Error('boom');
+    });
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    await rename(result, 'Broccoli');
+    expect(alertSpy.mock.calls.at(-1)?.[0]).toBe('Error');
+    expect(names().apple).toBe('Apple');
+    expect(result.current.editingName).toBe(true);
+    expect(result.current.savingName).toBe(false);
+
+    await act(() => result.current.saveName());
+    expect(names().apple).toBe('Broccoli');
+    selectSpy.mockRestore();
+    errorSpy.mockRestore();
+  });
 });
