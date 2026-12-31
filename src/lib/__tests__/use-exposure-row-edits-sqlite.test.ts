@@ -120,12 +120,105 @@ describe('useExposureRowEdits over real SQL', () => {
     expect(column('rating')).toEqual({ e1: null, e2: 4, e3: null, e9: null });
   });
 
+  it('re-picking the current rating clears only that row to null', async () => {
+    mockSqlite.raw.exec(`UPDATE exposures SET rating = 3 WHERE id IN ('e1', 'e2')`);
+    const { result, row } = await setup();
+    await act(() => result.current.selectRating(row('e2'), 3));
+    // rating is nullable: a re-tap is the only way back to "not recorded".
+    expect(column('rating')).toEqual({ e1: 3, e2: null, e3: null, e9: null });
+    expect(row('e2').rating).toBeNull();
+  });
+
+  it('a failed rating write alerts, leaves the row as it was, and stays retryable', async () => {
+    mockSqlite.raw.exec(`UPDATE exposures SET rating = 2 WHERE id = 'e1'`);
+    const { result, row } = await setup();
+    act(() => result.current.toggleEditor(row('e1'), 'rating'));
+    // CHECK(rating BETWEEN 1 AND 5) rejects it in SQL.
+    await act(() => result.current.selectRating(row('e1'), 9));
+    expect(alertSpy).toHaveBeenCalledWith('Error', 'Failed to change rating. Please try again.');
+    expect(column('rating').e1).toBe(2);
+    expect(row('e1').rating).toBe(2);
+    expect(result.current.editing).toEqual({ id: 'e1', field: 'rating' });
+    expect(result.current.saving).toBeNull();
+
+    await act(() => result.current.selectRating(row('e1'), 5));
+    expect(column('rating').e1).toBe(5);
+    expect(result.current.editing).toBeNull();
+  });
+
   it('a notes correction writes only the edited exposure', async () => {
     const { result, row } = await setup();
     act(() => result.current.toggleEditor(row('e1'), 'notes'));
     act(() => result.current.setNotesDraft('  licked it  '));
     await act(() => result.current.saveNotes(row('e1')));
     expect(column('notes')).toEqual({ e1: 'licked it', e2: null, e3: null, e9: null });
+  });
+
+  it('a blanked notes draft clears only that row to null', async () => {
+    mockSqlite.raw.exec(`UPDATE exposures SET notes = 'gagged' WHERE id IN ('e1', 'e3')`);
+    const { result, row } = await setup();
+    act(() => result.current.toggleEditor(row('e1'), 'notes'));
+    expect(result.current.notesDraft).toBe('gagged');
+    act(() => result.current.setNotesDraft('   '));
+    await act(() => result.current.saveNotes(row('e1')));
+    // Never '' for "not recorded" (CLAUDE.md conventions).
+    expect(column('notes')).toEqual({ e1: null, e2: null, e3: 'gagged', e9: null });
+    expect(row('e1').notes).toBeNull();
+    expect(result.current.editing).toBeNull();
+  });
+
+  it('a notes draft equal to the stored note after trimming writes nothing and releases the latch', async () => {
+    mockSqlite.raw.exec(`UPDATE exposures SET notes = 'licked it' WHERE id = 'e1'`);
+    const { result, row } = await setup();
+    const updateSpy = jest.spyOn(mockSqlite.db, 'update');
+    act(() => result.current.toggleEditor(row('e1'), 'notes'));
+    act(() => result.current.setNotesDraft('  licked it '));
+    await act(() => result.current.saveNotes(row('e1')));
+    expect(updateSpy).not.toHaveBeenCalled();
+    expect(result.current.editing).toBeNull();
+    updateSpy.mockRestore();
+
+    act(() => result.current.toggleEditor(row('e2'), 'notes'));
+    act(() => result.current.setNotesDraft('sniffed'));
+    await act(() => result.current.saveNotes(row('e2')));
+    expect(column('notes').e2).toBe('sniffed');
+  });
+
+  it('an over-long note is rejected by the schema, writes nothing, and stays retryable', async () => {
+    const { result, row } = await setup();
+    act(() => result.current.toggleEditor(row('e1'), 'notes'));
+    act(() => result.current.setNotesDraft('x'.repeat(501)));
+    await act(() => result.current.saveNotes(row('e1')));
+    expect(alertSpy).toHaveBeenCalledWith('Invalid Notes', expect.any(String));
+    expect(column('notes').e1).toBeNull();
+    expect(result.current.editing).toEqual({ id: 'e1', field: 'notes' });
+
+    act(() => result.current.setNotesDraft('x'.repeat(500)));
+    await act(() => result.current.saveNotes(row('e1')));
+    expect(column('notes').e1).toBe('x'.repeat(500));
+  });
+
+  it('a failed notes write alerts, keeps the draft open, and stays retryable', async () => {
+    // There is no CHECK on notes, so make SQLite itself refuse the write.
+    mockSqlite.raw.exec(`
+      CREATE TRIGGER refuse_notes BEFORE UPDATE OF notes ON exposures
+      BEGIN SELECT RAISE(ABORT, 'refused'); END;
+    `);
+    const { result, row } = await setup();
+    act(() => result.current.toggleEditor(row('e1'), 'notes'));
+    act(() => result.current.setNotesDraft('spat it out'));
+    await act(() => result.current.saveNotes(row('e1')));
+    expect(alertSpy).toHaveBeenCalledWith('Error', 'Failed to save notes. Please try again.');
+    expect(column('notes').e1).toBeNull();
+    expect(row('e1').notes).toBeNull();
+    expect(result.current.editing).toEqual({ id: 'e1', field: 'notes' });
+    expect(result.current.notesDraft).toBe('spat it out');
+    expect(result.current.saving).toBeNull();
+
+    mockSqlite.raw.exec('DROP TRIGGER refuse_notes');
+    await act(() => result.current.saveNotes(row('e1')));
+    expect(column('notes').e1).toBe('spat it out');
+    expect(result.current.editing).toBeNull();
   });
 
   it("a date correction is checked against the row's own child, not another", async () => {
@@ -151,6 +244,66 @@ describe('useExposureRowEdits over real SQL', () => {
     const stored = column('occurred_at');
     expect(toLocalDateInput(new Date((stored.e1 as number) * 1000))).toBe(day);
     expect(stored).toMatchObject({ e2: 11, e3: 12, e9: 13 });
+    expect(result.current.editing).toBeNull();
+  });
+
+  it('a blank or same-day date draft writes nothing, even on a row older than the schema allows', async () => {
+    // The seeded rows sit at 1970 — far past the 2-year backdate bound, so a
+    // validate-first ordering would reject re-saving them.
+    const { result, row } = await setup();
+    const updateSpy = jest.spyOn(mockSqlite.db, 'update');
+    for (const draft of ['  ', toLocalDateInput(new Date(10_000))]) {
+      act(() => result.current.toggleEditor(row('e1'), 'date'));
+      act(() => result.current.setDateDraft(draft));
+      await act(() => result.current.saveDate(row('e1')));
+      expect(result.current.editing).toBeNull();
+    }
+    expect(updateSpy).not.toHaveBeenCalled();
+    expect(alertSpy).not.toHaveBeenCalled();
+    updateSpy.mockRestore();
+
+    // The latch came back each time.
+    const day = daysAgo(3);
+    act(() => result.current.toggleEditor(row('e1'), 'date'));
+    act(() => result.current.setDateDraft(day));
+    await act(() => result.current.saveDate(row('e1')));
+    expect(toLocalDateInput(new Date((column('occurred_at').e1 as number) * 1000))).toBe(day);
+  });
+
+  it('a future date is rejected by the schema, writes nothing, and stays open', async () => {
+    const { result, row } = await setup();
+    act(() => result.current.toggleEditor(row('e1'), 'date'));
+    act(() => result.current.setDateDraft(daysAgo(-2)));
+    await act(() => result.current.saveDate(row('e1')));
+    expect(alertSpy).toHaveBeenCalledWith('Invalid Date', expect.any(String));
+    expect(column('occurred_at').e1).toBe(10);
+    expect(result.current.editing).toEqual({ id: 'e1', field: 'date' });
+  });
+
+  it('a failed date write alerts, leaves the row and order as they were, and stays retryable', async () => {
+    mockSqlite.raw.exec(`
+      CREATE TRIGGER refuse_date BEFORE UPDATE OF occurred_at ON exposures
+      BEGIN SELECT RAISE(ABORT, 'refused'); END;
+    `);
+    const { result, row } = await setup();
+    const order = result.current.list.map((r) => r.id);
+    const day = daysAgo(1);
+    act(() => result.current.toggleEditor(row('e2'), 'date'));
+    act(() => result.current.setDateDraft(day));
+    await act(() => result.current.saveDate(row('e2')));
+    expect(alertSpy).toHaveBeenCalledWith('Error', 'Failed to save date. Please try again.');
+    expect(column('occurred_at').e2).toBe(11);
+    expect(result.current.list.map((r) => r.id)).toEqual(order);
+    expect(result.current.editing).toEqual({ id: 'e2', field: 'date' });
+    expect(result.current.dateDraft).toBe(day);
+    expect(result.current.saving).toBeNull();
+
+    mockSqlite.raw.exec('DROP TRIGGER refuse_date');
+    await act(() => result.current.saveDate(row('e2')));
+    expect(toLocalDateInput(new Date((column('occurred_at').e2 as number) * 1000))).toBe(day);
+    // The list starts as [e1, e2]; e2 is now the newest, so it moves to the top.
+    expect(order).toEqual(['e1', 'e2']);
+    expect(result.current.list.map((r) => r.id)).toEqual(['e2', 'e1']);
     expect(result.current.editing).toBeNull();
   });
 
