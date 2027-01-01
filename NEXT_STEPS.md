@@ -1,6 +1,6 @@
 # NEXT_STEPS.md
 
-Reviewed at: v0.5.329. 1391 tests pass across 85 suites. `npx tsc --noEmit` and
+Reviewed at: v0.5.330. 1392 tests pass across 85 suites. `npx tsc --noEmit` and
 `npx tsc --noEmit --noUnusedLocals` are both clean.
 
 This file lists only **open** work. At v0.5.240 it was cut from a 72 KB session log, which
@@ -166,6 +166,10 @@ on an item, because this file has lagged behind the code before.
     (6 mutants, all caught) and six screen tests went. Kept on the screen: both confirms'
     copy, the merge write order and exit, the happy path and Cancel. The confirm copy is
     built in the hook, so it could move too if the screen describe ever needs trimming.
+    The `delete a single exposure` describe is done too (2027-01-01, no bump): the hook
+    test gained Cancel and failed-delete tests (4 mutants, all caught), and the screen's
+    predicate and failure tests went. Kept on the screen: the per-row action, confirm
+    copy and both bump-target tests.
     What remains in `id.test.tsx` is mostly rendering, bump targets and load failures;
     prune further only where a hook test already asserts the same thing.
 
@@ -211,6 +215,10 @@ on an item, because this file has lagged behind the code before.
   error), or a failed Save's error stays beside the new selection (v0.5.275). The other
   `setValue` sites (`food/add` category and safe toggle, `ChildForm` emoji) have defaults,
   so they cannot show a stale error today.
+- Every free-text react-hook-form field needs a `''` default (v0.5.330). A field left
+  out of `defaultValues` and out of a `reset()` becomes `undefined`. A `TextInput` given
+  `value={undefined}` keeps showing its old text, so the screen and the saved value
+  disagree. The Log form's Notes did this after "Log Another".
 - A field inside the Log form's collapsible details must be handled in `handleSubmit`'s
   invalid callback, which reopens the section (v0.5.276). Otherwise its error is hidden
   and Save fails silently.
