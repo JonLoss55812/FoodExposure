@@ -5,6 +5,27 @@ at ~450 KB it was loaded into every agent session (critique-2026-10-23 #3). Entr
 record *why* a change was made and which mutations its tests catch — read the entry for
 a file before reworking non-obvious code in it (`grep -n "v0.5.NNN" CHANGELOG.md`).
 
+- v0.5.330 — Fix: after "Log Another", the Log form's Notes box kept showing the last
+  note while the next save stored none. The post-save `reset()` leaves `notes` out and
+  `notes` had no `defaultValues` entry, so it became `undefined`. A `TextInput` given
+  `value={undefined}` keeps the text it last showed: React Native pushes a value to the
+  native box only when it is a string (`TextInput.js`), and react-native-web behaves the
+  same. So a parent saw their old note and got a row with `notes: null`, or edited the
+  leftover text and saved it on the wrong exposure. The fix is `notes: ''` in
+  `defaultValues`. The schema already maps a blank note to absent, so what gets stored does
+  not change. +1 test in `log.test.tsx`; it fails on the old code. Adding `notes: ''` to the
+  reset call fixes it just as well, so the test pins the behaviour, not which line holds
+  the default. The earlier comment in that file claimed an omitted field "renders as an
+  empty input either way". That holds only for a field that has an empty default, so the
+  comment is corrected. Found by a bug-hunt pass over `src/lib` and the forms. It also
+  checked `utils`, `validation`, `thresholds`, `stage`, `food-partition`, `merge-foods`,
+  Edit/Add Child and Join and found nothing else.
+  Also in this session (test, no bump): the single-exposure delete's scoping and failure
+  tests moved from `app/food/__tests__/id.test.tsx` to
+  `use-exposure-row-edits-sqlite.test.ts` (C15). It gains Cancel-writes-nothing and a
+  failed delete (a `BEFORE DELETE` trigger): Error alert, no optimistic removal, latch
+  released so the retry lands. Four mutants (latch never released, optimistic removal,
+  no alert, Cancel deleting) were all caught. Net 0 tests.
 - v0.5.329 — Fix (a11y): Progress's Stage Distribution rows and Food Categories tiles
   each announce as one phrase ("Fruit: 2 foods", "Taste stage: 1 food"). Before, a
   screen reader stepped through each child separately (the emoji glyph, then "2", then

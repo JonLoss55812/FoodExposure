@@ -506,12 +506,34 @@ describe('LogExposureScreen', () => {
       expect(mockDb.writes).toHaveLength(0);
     });
 
+    it('clears the note after a save, so Log Another does not show it on the next exposure', async () => {
+      queueLoad([EMMA], [APPLE]);
+      renderScreen();
+      await openDetails();
+
+      const notes = screen.getByLabelText('Notes (optional)') as HTMLTextAreaElement;
+      fireEvent.change(notes, { target: { value: 'gagged on texture' } });
+      fireEvent.click(screen.getByLabelText('Select Apple'));
+      tapSave();
+      await waitFor(() => expect(mockDb.writes).toHaveLength(1));
+      expect(lastInsert().notes).toBe('gagged on texture');
+
+      // The details stay open after the save. React Native pushes a `value` to
+      // the native text box only when it is a string, so a reset that left
+      // `notes` undefined kept the old note on screen, while the next save
+      // stored none.
+      await waitFor(() =>
+        expect((screen.getByLabelText('Notes (optional)') as HTMLTextAreaElement).value).toBe(''),
+      );
+    });
+
     /**
      * There is deliberately no "the date clears after a successful save" test.
      * One was written and then removed: it passed with `occurredOn: ''`
      * deleted from the post-submit `reset(...)`, because react-hook-form's
-     * `reset` resets every field to the object it is given and an omitted
-     * field lands as undefined, which renders as an empty input either way.
+     * an omitted field falls back to its `defaultValues` entry, which for
+     * `occurredOn` is also ''. (`notes` had no default, so it fell to
+     * undefined and kept the old text; see the test above.)
      * The assertion therefore could not tell the two implementations apart.
      * The explicit `occurredOn: ''` is kept in the reset for symmetry with
      * the other fields, but it is not load-bearing and is not pinned here.

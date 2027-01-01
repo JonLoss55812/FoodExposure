@@ -48,6 +48,12 @@ export default function LogExposureScreen() {
       foodId: '',
       stage: 'tolerate',
       occurredOn: '',
+      // Must be '' rather than absent. The post-save reset() below leaves
+      // `notes` out, so it falls back to this default; with no default it
+      // became undefined, and a TextInput given `value={undefined}` keeps the
+      // text it last showed. After "Log Another" the old note stayed on
+      // screen while the next save stored none.
+      notes: '',
     },
   });
 
