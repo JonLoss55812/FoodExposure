@@ -323,4 +323,47 @@ describe('useExposureRowEdits over real SQL', () => {
     expect(result.current.deletingId).toBeNull();
     expect(result.current.rowBusy).toBe(false);
   });
+
+  it('cancelling the delete confirm writes nothing', async () => {
+    const { result, row } = await setup();
+    act(() => result.current.deleteRow(row('e1'), 'Apple'));
+    const buttons = alertSpy.mock.calls[0][2] as { text: string; onPress?: () => void }[];
+    const cancel = buttons.find((b) => b.text === 'Cancel')!;
+    await act(async () => cancel.onPress?.());
+
+    expect(mockSqlite.ids('exposures')).toEqual(['e1', 'e2', 'e3', 'e9']);
+    expect(result.current.list.map((r) => r.id)).toEqual(['e1', 'e2']);
+    expect(result.current.deletingId).toBeNull();
+  });
+
+  it('a failed delete alerts, keeps the row in SQLite and the list, and stays retryable', async () => {
+    mockSqlite.raw.exec(`
+      CREATE TRIGGER refuse_delete BEFORE DELETE ON exposures
+      BEGIN SELECT RAISE(ABORT, 'refused'); END;
+    `);
+    const { result, row } = await setup();
+    const confirmDelete = async (call: number) => {
+      const buttons = alertSpy.mock.calls[call][2] as {
+        text: string;
+        onPress?: () => Promise<void>;
+      }[];
+      await act(() => buttons.find((b) => b.text === 'Delete')!.onPress!());
+    };
+
+    act(() => result.current.deleteRow(row('e1'), 'Apple'));
+    await confirmDelete(0);
+    expect(alertSpy).toHaveBeenLastCalledWith('Error', 'Failed to delete exposure. Please try again.');
+    // No optimistic removal, in SQLite or in the list the screen renders.
+    expect(mockSqlite.ids('exposures')).toEqual(['e1', 'e2', 'e3', 'e9']);
+    expect(result.current.list.map((r) => r.id)).toEqual(['e1', 'e2']);
+    expect(result.current.deletingId).toBeNull();
+
+    // The latch is released in `finally`, so the retry opens a confirm and lands.
+    mockSqlite.raw.exec('DROP TRIGGER refuse_delete');
+    act(() => result.current.deleteRow(row('e1'), 'Apple'));
+    expect(alertSpy).toHaveBeenCalledTimes(3);
+    await confirmDelete(2);
+    expect(mockSqlite.ids('exposures')).toEqual(['e2', 'e3', 'e9']);
+    expect(result.current.list.map((r) => r.id)).toEqual(['e2']);
+  });
 });

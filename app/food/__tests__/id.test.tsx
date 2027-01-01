@@ -682,6 +682,13 @@ describe('FoodDetailScreen', () => {
    * removal path was the v0.5.138 Delete Food cascade, which discards *every*
    * exposure for the food across every child.
    */
+  /**
+   * Which row the delete removes, a failed delete (no optimistic removal,
+   * latch released for the retry) and Cancel writing nothing are owned by
+   * use-exposure-row-edits-sqlite.test.ts, against real SQL. These pin the
+   * screen: one action per row, the confirm copy, and the bump target
+   * following the patched list.
+   */
   describe('delete a single exposure', () => {
     const exp = (id: string, stage: string) => ({
       id,
@@ -723,26 +730,6 @@ describe('FoodDetailScreen', () => {
       expect(screen.getByText('Exposure History (1)')).toBeTruthy();
     });
 
-    it('issues exactly one delete scoped to that exposure id and drops the row', async () => {
-      queueLoad(FOOD, [exp('exp-1', 'smell'), exp('exp-2', 'tolerate')]);
-      await renderLoaded();
-
-      fireEvent.click(deleteRow('Smell'));
-      await confirmAlert(alertSpy, 'Delete');
-
-      await waitFor(() => expect(mockDb.writes).toHaveLength(1));
-      const write = mockDb.writes[0] as { kind: string; where: unknown };
-      expect(write.kind).toBe('delete');
-      // Scoped to the row the user named — a drifted predicate would take
-      // out an unrelated exposure with no on-screen cue.
-      expect(write.where).toEqual(eq(schema.exposures.id, 'exp-1'));
-
-      // Patched locally rather than reloaded; the surviving row stays.
-      await waitFor(() => expect(screen.getByText('Exposure History (1)')).toBeTruthy());
-      expect(screen.queryByLabelText(/^Delete Smell exposure/)).toBeNull();
-      expect(deleteRow('Tolerate')).toBeTruthy();
-    });
-
     it('moves the bump target back down when the highest-stage row is deleted', async () => {
       // The load-bearing half. Without recomputing the highest stage from the
       // remaining rows, the screen keeps offering the next stage past a level
@@ -767,27 +754,6 @@ describe('FoodDetailScreen', () => {
 
       await waitFor(() => expect(screen.getByText('No exposures yet for this food.')).toBeTruthy());
       expect(screen.getByLabelText('Bump to Tolerate')).toBeTruthy();
-    });
-
-    it('alerts on a failed delete, keeps the row, and stays retryable', async () => {
-      mockDb.failNextWrite(new Error('delete failed'));
-
-      queueLoad(FOOD, [exp('exp-1', 'smell')]);
-      await renderLoaded();
-
-      fireEvent.click(deleteRow('Smell'));
-      await confirmAlert(alertSpy, 'Delete');
-
-      await waitFor(() => expect(alertSpy).toHaveBeenCalledTimes(2));
-      expect(alertSpy.mock.calls[1][0]).toBe('Error');
-      // The row survives a failed delete rather than disappearing optimistically.
-      expect(screen.getByText('Exposure History (1)')).toBeTruthy();
-
-      // The latch is released in `finally`, so the retry gets through.
-      alertSpy.mockClear();
-      fireEvent.click(deleteRow('Smell'));
-      await confirmAlert(alertSpy, 'Delete');
-      await waitFor(() => expect(mockDb.writes).toHaveLength(1));
     });
   });
 
