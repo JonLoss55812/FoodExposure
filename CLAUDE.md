@@ -222,18 +222,20 @@ configured.
   (`deriveLocalEmailPart`) and `users.email` has no UNIQUE constraint.
 - **Charts are simple** — bars and tiles, no time-series plots.
 - **Date entry is free text** (`YYYY-MM-DD`), not a picker; no date-picker package is installed.
-- **`npm audit` reports advisories from 6 roots (43 on 2026-12-17), none fixable without an SDK change**
-  (5 roots / 36 in `.planning/pusher/dependencies-2026-11-21.md`; `semver` appeared since). `decode-uri-component`
+- **`npm audit` reports advisories from 7 roots (42 on 2027-01-02), none fixable without an SDK or major change**
+  (see `.planning/pusher/dependencies-2027-01-02.md`). `decode-uri-component`
   (fix is ESM-only, v0.5.165), `esbuild` (fix is a drizzle-kit downgrade), and `glob`,
   `minimatch`, plus `@expo/cli`'s private zod 3 (fixes need Expo SDK 58). `semver` <7.8.6 is
   nested under expo-router (only its `doctor.js` entry uses it) and react-native-reanimated
   (only its version-check scripts); npm's fix is expo-router 58 or reanimated 4.8.1, which is
-  past the pinned 4.2.1. The app's
+  past the pinned 4.2.1. `parse5` ≤8.1.0 is reached only through jsdom in the test
+  environment; both jsdom 20 and 26 require parse5 ^7, and no 7.x is patched. `ws` 8.x is
+  held at ≥8.23.4 by the `"ws@8"` override (convex pins 8.23.1 exactly). The app's
   own zod is 4.6.7, which is patched. `decode-uri-component` is the only one in the app bundle
   (expo-router → query-string; reachable only through a crafted deep link); the rest are build/test tooling.
-- **Bun ignores the nested `xcode → uuid` override** in `package.json`. npm applies it, but
-  `bun install` still resolves xcode's uuid to 7.0.3. That is build-time only, and xcode
-  calls only `uuid.v4()`, so it is not reachable (v0.5.204).
+- **`bun.lock` is lockfile v3, written by Bun 1.4.2** (2027-01-02). Bun 1.4.2 honours both the
+  nested `xcode → uuid` override and the `"ws@8"` range-keyed one; older Bun ignored the
+  nested override (v0.5.204). npm applies both.
 - **On web, the app boots but the database does not open.** Browser-verified on
   2026-11-14 (headless Chromium against `npm run web`). The document at `/` is served
   without COOP/COEP, so `crossOriginIsolated` is false and expo-sqlite's worker throws
